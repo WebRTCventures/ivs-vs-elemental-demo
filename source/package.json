@@ -1,0 +1,24 @@
+{
+  "name": "latency-test-source",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Checks a local recording of the latency test source: QR timestamps, clock text, encode settings",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "verify": "vitest run test/recording.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

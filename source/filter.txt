@@ -1,0 +1,8 @@
+testsrc2=size=1920x1080:rate=30,
+realtime,
+drawtext=font=DejaVu Sans Mono:textfile=clock.txt:fontsize=96:fontcolor=white:box=1:boxcolor=black:boxborderw=24:x=60:y=H-th-84,
+qrencode=textfile=qr.txt:Q=360:q=Q*21/29:x=W-Q-60:y=60:level=H:fc=black:bc=white,
+format=yuv420p[v];
+sine=frequency=1000:sample_rate=48000,
+arealtime,
+aformat=sample_rates=48000:channel_layouts=stereo[a]

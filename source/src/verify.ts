@@ -1,0 +1,156 @@
+// Verifies a local recording of the test source: encode settings, clean decode, and for sampled
+// frames a QR code that decodes to plausible epoch ms, matches the clock text, increases, and
+// advances by about one frame interval per frame.
+
+import jsQRModule from 'jsqr';
+import { fileURLToPath } from 'node:url';
+import { type Sample, type SpacingStats, firstNonIncreasing, keyframesOk, spacingOk, spacingStats } from './checks.js';
+import { clockMatches, formatClockText } from './clock.js';
+import { buildTemplates, readClock } from './glyphs.js';
+import { FRAME, QR_CROP } from './layout.js';
+import { decodeClean, extractFrames, keyframeIndices, probeRecording, renderClockTemplates } from './media.js';
+import { parsePayload } from './payload.js';
+
+export interface VerifyOptions {
+  recording: string;
+  runLength?: number; // consecutive frames per run (start, middle, end)
+  pairTolMs?: number; // allowed deviation of one frame-to-frame step from 33.3 ms
+  meanTolMs?: number; // allowed deviation of the mean step from 33.3 ms
+  clockTolMs?: number; // QR may be 0..clockTolMs after the clock text
+  skewSlackMs?: number; // added to the duration to get Max_Skew around creation_time
+}
+
+export interface Failure {
+  frame?: number;
+  check: string;
+  detail: string;
+}
+
+export interface VerifyReport {
+  sampled: number;
+  decodeFailures: number;
+  spacing: SpacingStats;
+  failures: Failure[];
+}
+
+// jsqr is CommonJS with a TypeScript `export default`; under NodeNext the function is on .default.
+const jsQR = jsQRModule.default;
+
+const FILTER_TXT = fileURLToPath(new URL('../filter.txt', import.meta.url));
+
+/** Start, middle and end runs of length L, merged where they overlap. */
+export function sampleRanges(frameCount: number, runLength: number): [number, number][] {
+  const L = Math.min(runLength, frameCount);
+  const mid = Math.max(0, Math.floor(frameCount / 2 - L / 2));
+  const starts = [...new Set([0, mid, frameCount - L])].sort((a, b) => a - b);
+  const ranges: [number, number][] = [];
+  for (const s of starts) {
+    const last = ranges.at(-1);
+    if (last && s <= last[1]) last[1] = Math.max(last[1], s + L);
+    else ranges.push([s, s + L]);
+  }
+  return ranges;
+}
+
+export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
+  const { recording, runLength = 30, pairTolMs = 10, meanTolMs = 2, clockTolMs = 5, skewSlackMs = 5000 } = o;
+  const failures: Failure[] = [];
+  const fail = (check: string, detail: string, frame?: number) => failures.push({ frame, check, detail });
+
+  // 1. Stream properties.
+  const info = await probeRecording(recording);
+  const video = info.streams.filter((s) => s.codec_type === 'video');
+  const audio = info.streams.filter((s) => s.codec_type === 'audio');
+  const v = video[0];
+  const a = audio[0];
+  if (video.length !== 1 || audio.length !== 1) fail('streams', `expected 1 video + 1 audio, got ${video.length} + ${audio.length}`);
+  if (v) {
+    const want = { codec_name: 'h264', profile: 'Main', width: FRAME.width, height: FRAME.height, pix_fmt: 'yuv420p', r_frame_rate: `${FRAME.fps}/1` };
+    for (const [k, val] of Object.entries(want)) {
+      if (v[k as keyof typeof v] !== val) fail('video', `${k} is ${v[k as keyof typeof v]}, expected ${val}`);
+    }
+  }
+  if (a) {
+    const want = { codec_name: 'aac', profile: 'LC', sample_rate: '48000', channels: 2 };
+    for (const [k, val] of Object.entries(want)) {
+      if (a[k as keyof typeof a] !== val) fail('audio', `${k} is ${a[k as keyof typeof a]}, expected ${val}`);
+    }
+  }
+  if (info.creationMs === null || Number.isNaN(info.creationMs)) fail('metadata', 'no creation_time; record with stream.sh local');
+  const frameCount = Number(v?.nb_read_packets ?? 0);
+  if (!v || frameCount === 0) {
+    return { sampled: 0, decodeFailures: 0, spacing: spacingStats([]), failures: failures.concat({ check: 'video', detail: 'no video frames' }) };
+  }
+
+  // 2. Keyframe cadence and 3. clean decode.
+  const keys = await keyframeIndices(recording);
+  if (!keyframesOk(keys, frameCount, FRAME.fps)) {
+    fail('keyframes', `expected every ${FRAME.fps} frames, got [${keys.slice(0, 10).join(', ')}${keys.length > 10 ? ', ...' : ''}]`);
+  }
+  const decode = await decodeClean(recording);
+  if (!decode.ok) fail('decode', decode.stderr || 'ffmpeg reported a decode error');
+
+  // 4. Sampled frames: QR crop in RGBA, clock band in gray.
+  const ranges = sampleRanges(frameCount, runLength);
+  const frameNumbers = ranges.flatMap(([s, e]) => Array.from({ length: e - s }, (_, i) => s + i));
+  const templates = buildTemplates(await renderClockTemplates(FILTER_TXT));
+  const { x0, x1, y0, y1 } = templates.band;
+  const qrFrames = await extractFrames(recording, ranges, QR_CROP, 'rgba');
+  const clockFrames = await extractFrames(recording, ranges, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, 'gray');
+  if (qrFrames.length !== frameNumbers.length || clockFrames.length !== frameNumbers.length) {
+    fail('extract', `expected ${frameNumbers.length} frames, got ${qrFrames.length} QR and ${clockFrames.length} clock crops`);
+  }
+
+  const referenceMs = info.creationMs ?? 0;
+  const maxSkewMs = info.durationMs + skewSlackMs;
+  const samples: Sample[] = [];
+  let decodeFailures = 0;
+  frameNumbers.slice(0, Math.min(qrFrames.length, clockFrames.length)).forEach((frame, i) => {
+    // 5. QR -> epoch ms.
+    const qr = jsQR(new Uint8ClampedArray(qrFrames[i]), QR_CROP.width, QR_CROP.height, { inversionAttempts: 'dontInvert' });
+    if (!qr) {
+      decodeFailures++;
+      return fail('qr', 'no QR code decoded', frame);
+    }
+    const parsed = parsePayload(qr.data, referenceMs, maxSkewMs);
+    if (!parsed.ok) {
+      decodeFailures++;
+      return fail('qr', `payload ${JSON.stringify(qr.data)} rejected: ${parsed.reason}`, frame);
+    }
+    samples.push({ frame, epochMs: parsed.epochMs });
+
+    // 6. Clock text agrees with the QR value.
+    const clock = readClock({ width: x1 - x0, height: y1 - y0, data: clockFrames[i] }, templates);
+    if (!clock.ok) return fail('clock', `clock text unreadable (cell ${clock.cell})`, frame);
+    if (!clockMatches(parsed.epochMs, clock.text, clockTolMs)) {
+      fail('clock', `text ${clock.text} vs QR ${formatClockText(parsed.epochMs)} (tolerance 0..${clockTolMs} ms)`, frame);
+    }
+  });
+
+  // 7. Order and spacing.
+  const bad = firstNonIncreasing(samples);
+  if (bad) fail('order', `epoch ms did not increase at frame ${bad.frame}`, bad.frame);
+  const spacing = spacingStats(samples);
+  if (!spacingOk(spacing, pairTolMs, meanTolMs)) {
+    fail(
+      'spacing',
+      `frame steps min ${spacing.min} / mean ${spacing.mean.toFixed(2)} / max ${spacing.max} ms, ` +
+        `expected 33.33 ± ${pairTolMs} per step and ± ${meanTolMs} mean` +
+        (spacing.worst ? `; worst step ${spacing.worst.deltaMs} ms at frame ${spacing.worst.frame}` : ''),
+    );
+  }
+
+  return { sampled: frameNumbers.length, decodeFailures, spacing, failures };
+}
+
+export function formatSummary(r: VerifyReport): string {
+  const s = r.spacing;
+  const lines = [
+    `sampled frames:   ${r.sampled}`,
+    `decode failures:  ${r.decodeFailures}`,
+    `frame step (ms):  min ${s.min}  mean ${Number.isNaN(s.mean) ? 'n/a' : s.mean.toFixed(2)}  max ${s.max}  (${s.pairs} pairs)`,
+    `result:           ${r.failures.length === 0 ? 'PASS' : `FAIL (${r.failures.length})`}`,
+    ...r.failures.map((f) => `  - ${f.check}${f.frame === undefined ? '' : ` @ frame ${f.frame}`}: ${f.detail}`),
+  ];
+  return lines.join('\n');
+}
