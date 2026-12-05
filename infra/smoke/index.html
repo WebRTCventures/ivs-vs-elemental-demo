@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Smoke test for path A: plays the IVS channel and shows the player's own latency estimate.
+     Serve with `node infra/smoke/serve.mjs`, then open http://127.0.0.1:8080/?url=<PlaybackUrl>. -->
+<meta charset="utf-8">
+<title>latency-demo: IVS smoke test</title>
+<style>body{font:14px monospace;margin:16px} video{width:960px;display:block;background:#000}</style>
+<video id="video" playsinline muted></video>
+<pre id="status">loading…</pre>
+<script src="https://player.live-video.net/1.59.0/amazon-ivs-player.min.js"></script>
+<script>
+  const status = document.getElementById('status');
+  const url = new URLSearchParams(location.search).get('url');
+  if (!url) {
+    status.textContent = 'Add ?url=<PlaybackUrl from the latency-demo-ivs stack outputs>';
+  } else if (!window.IVSPlayer || !IVSPlayer.isPlayerSupported) {
+    status.textContent = 'This browser is not supported by the IVS Web Player SDK (or the SDK failed to load)';
+  } else {
+    const player = IVSPlayer.create();
+    player.attachHTMLVideoElement(document.getElementById('video'));
+    player.setMuted(true); // autoplay rules allow muted playback
+    player.setAutoplay(true);
+    player.load(url);
+    setInterval(() => { // the player's own estimate, not a measurement
+      const q = player.getQuality();
+      status.textContent =
+        `state ${player.getState()}  live latency ${player.getLiveLatency().toFixed(2)} s  ` +
+        `low-latency ${player.isLiveLowLatency()}  rendition ${q && q.height ? q.height + 'p' : '?'}  ` +
+        `SDK ${player.getVersion()}`;
+    }, 1000);
+  }
+</script>
