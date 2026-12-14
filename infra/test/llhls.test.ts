@@ -6,14 +6,22 @@ import { firstVariantUri, hasPart, judge, nextPart, parseMediaPlaylist } from '.
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', `${name}.m3u8`), 'utf8');
 
 describe('llhls', () => {
-  test('first variant of a multivariant playlist', () => {
+  test('first variant of a multivariant playlist (audio renditions come first and are skipped)', () => {
     expect(firstVariantUri(fixture('ll-multivariant'))).toBe('index_1.m3u8');
     expect(firstVariantUri(fixture('std-multivariant'))).toBe('index_1.m3u8');
     expect(firstVariantUri(fixture('ll-media'))).toBeUndefined();
   });
 
-  test('LL-HLS media playlist with one part of the next segment', () => {
+  test('captured MediaPackage LL-HLS playlist: one 1 s part per 1 s segment, ends on a segment', () => {
     const p = parseMediaPlaylist(fixture('ll-media'));
+    expect(p).toEqual({ targetDuration: 1, partTarget: 1, canBlockReload: true, mediaSequence: 3790, segments: 60, trailingParts: 0 });
+    expect(nextPart(p)).toEqual({ msn: 3850, part: 0 }); // the EXT-X-PRELOAD-HINT
+    expect(hasPart(p, 3849, 0)).toBe(true);
+    expect(hasPart(p, 3850, 0)).toBe(false);
+  });
+
+  test('hand-written LL-HLS playlist with one part of the next segment', () => {
+    const p = parseMediaPlaylist(fixture('ll-media-parts'));
     expect(p).toEqual({ targetDuration: 1, partTarget: 0.5, canBlockReload: true, mediaSequence: 1230, segments: 4, trailingParts: 1 });
     expect(nextPart(p)).toEqual({ msn: 1234, part: 1 });
     expect(hasPart(p, 1234, 0)).toBe(true);
@@ -21,7 +29,7 @@ describe('llhls', () => {
   });
 
   test('a playlist ending exactly on a segment boundary', () => {
-    const p = parseMediaPlaylist(fixture('ll-media-boundary'));
+    const p = parseMediaPlaylist(fixture('ll-media-parts-boundary'));
     expect(p.segments).toBe(5);
     expect(p.trailingParts).toBe(0);
     expect(nextPart(p)).toEqual({ msn: 1235, part: 0 });
@@ -31,7 +39,7 @@ describe('llhls', () => {
 
   test('standard HLS playlist: 6 s target, no LL-HLS', () => {
     const p = parseMediaPlaylist(fixture('std-media'));
-    expect(p).toMatchObject({ targetDuration: 6, canBlockReload: false, segments: 3, trailingParts: 0 });
+    expect(p).toMatchObject({ targetDuration: 6, canBlockReload: false, mediaSequence: 631, segments: 10, trailingParts: 0 });
     expect(p.partTarget).toBeUndefined();
   });
 

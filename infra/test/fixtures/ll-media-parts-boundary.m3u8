@@ -1,6 +1,6 @@
 #EXTM3U
 #EXT-X-VERSION:9
-## Hand-written in MediaPackage v2's shape; replace with a captured playlist (tasks.md 1.5).
+## Hand-written: 2 parts of 0.5 s per segment, to exercise part handling. MediaPackage serves 1 part per 1 s segment here (see ll-media.m3u8).
 #EXT-X-TARGETDURATION:1
 #EXT-X-MEDIA-SEQUENCE:1230
 #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.5

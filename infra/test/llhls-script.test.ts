@@ -16,16 +16,16 @@ const STD = '/out/v1/latency-demo/latency-demo/std';
 /**
  * What the fake CDN does with blocking requests (the ones with _HLS_msn): hold each one for
  * holdMs[i] (the last value repeats), then answer with a playlist that lists the requested part,
- * in the same shape as fixtures/ll-media.m3u8 (sequence 1230, 2 parts of 0.5 s per segment), or `body`.
+ * in the same shape as the captured fixtures/ll-media.m3u8 (sequence 3790, one 1 s part per segment), or `body`.
  */
 let blocking: { holdMs: number[]; xCache: string; body?: string; status: number };
 let blockingQueries: string[] = [];
 beforeEach(() => {
-  blocking = { holdMs: [300], xCache: 'Miss from cloudfront', status: 200 };
+  blocking = { holdMs: [600], xCache: 'Miss from cloudfront', status: 200 };
   blockingQueries = [];
 });
 const listing = (msn: number, part: number) =>
-  render(advance({ mediaSequence: 1230, segments: msn - 1230, trailingParts: part, partTarget: 0.5, partsPerSegment: 2 }));
+  render(advance({ mediaSequence: 3790, segments: msn - 3790, trailingParts: part, partTarget: 1, partsPerSegment: 1 }));
 
 let server: Server;
 let base = '';
@@ -77,17 +77,17 @@ describe('llhls-check.sh', () => {
     const r = await check();
     expect(r.status, r.stdout + r.stderr).toBe(0);
     // first the next part after the (possibly stale) playlist, then the part after that one
-    expect(blockingQueries).toEqual(['?_HLS_msn=1234&_HLS_part=1', '?_HLS_msn=1235&_HLS_part=0']);
+    expect(blockingQueries).toEqual(['?_HLS_msn=3850&_HLS_part=0', '?_HLS_msn=3851&_HLS_part=0']);
     expect(r.stdout).toContain(`ll   ${base}${LL}/index_1.m3u8`);
-    expect(r.stdout).toContain('part target 0.5 s, can block reload: yes');
-    expect(r.stdout).toMatch(/blocking request _HLS_msn=1234&_HLS_part=1: 200 in \d+ ms, x-cache Miss from cloudfront, part listed: yes/);
-    expect(r.stdout).toMatch(/blocking request _HLS_msn=1235&_HLS_part=0: 200 in \d+ ms, x-cache Miss from cloudfront, part listed: yes/);
+    expect(r.stdout).toContain('part target 1 s, can block reload: yes');
+    expect(r.stdout).toMatch(/blocking request _HLS_msn=3850&_HLS_part=0: 200 in \d+ ms, x-cache Miss from cloudfront, part listed: yes/);
+    expect(r.stdout).toMatch(/blocking request _HLS_msn=3851&_HLS_part=0: 200 in \d+ ms, x-cache Miss from cloudfront, part listed: yes/);
     expect(r.stdout).toContain('std  target duration 6 s');
     expect(r.stdout).toMatch(/result: blocking requests reach the origin$/m);
   });
 
   test('pass when the first answer is immediate (stale playlist) and the second is held', async () => {
-    blocking.holdMs = [0, 400];
+    blocking.holdMs = [0, 700];
     const r = await check();
     expect(r.status, r.stdout).toBe(0);
   });
@@ -103,7 +103,7 @@ describe('llhls-check.sh', () => {
     blocking.holdMs = [0];
     const r = await check();
     expect(r.status).toBe(1);
-    expect(r.stdout).toMatch(/answered in \d+ ms, less than half a part \(250 ms\): not held/);
+    expect(r.stdout).toMatch(/answered in \d+ ms, less than half a part \(500 ms\): not held/);
   });
 
   test('a playlist without the requested part fails', async () => {
