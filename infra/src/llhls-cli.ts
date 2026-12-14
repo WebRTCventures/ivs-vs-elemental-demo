@@ -3,7 +3,7 @@
 // Region: us-east-1, or LATENCY_DEMO_REGION if set. Needs cloudformation:DescribeStacks.
 import { spawnSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { firstVariantUri, hasPart, judge, nextPart, parseMediaPlaylist } from './llhls.js';
+import { firstVariantUri, hasPart, judge, nextPart, parseMediaPlaylist, type MediaPlaylist } from './llhls.js';
 
 const STACK = 'latency-demo-elemental';
 const region = process.env.LATENCY_DEMO_REGION ?? 'us-east-1';
@@ -53,17 +53,28 @@ const ll = await firstMedia(llUrl);
 const lines = [`ll   ${ll.url.href}`];
 lines.push(`     part target ${ll.playlist.partTarget ?? '?'} s, can block reload: ${ll.playlist.canBlockReload ? 'yes' : 'no'}`);
 
-// Ask for the first part the playlist doesn't list yet: the origin must hold the request until it exists.
-const { msn, part } = nextPart(ll.playlist);
-const blocking = new URL(ll.url);
-blocking.searchParams.set('_HLS_msn', String(msn));
-blocking.searchParams.set('_HLS_part', String(part));
-const r = await get(blocking);
-const containsPart = r.status === 200 && hasPart(parseMediaPlaylist(r.body), msn, part);
-lines.push(
-  `     blocking request _HLS_msn=${msn}&_HLS_part=${part}: ${r.status} in ${Math.round(r.elapsedMs)} ms, ` +
-    `x-cache ${r.xCache ?? 'missing'}, part listed: ${containsPart ? 'yes' : 'no'}`,
-);
+/** Asks for a part that isn't listed yet: the origin must hold the request until that part exists. */
+async function blockingRequest(playlist: MediaPlaylist) {
+  const { msn, part } = nextPart(playlist);
+  const url = new URL(ll.url);
+  url.searchParams.set('_HLS_msn', String(msn));
+  url.searchParams.set('_HLS_part', String(part));
+  const r = await get(url);
+  const returned = r.status === 200 ? parseMediaPlaylist(r.body) : undefined;
+  const containsPart = returned !== undefined && hasPart(returned, msn, part);
+  lines.push(
+    `     blocking request _HLS_msn=${msn}&_HLS_part=${part}: ${r.status} in ${Math.round(r.elapsedMs)} ms, ` +
+      `x-cache ${r.xCache ?? 'missing'}, part listed: ${containsPart ? 'yes' : 'no'}`,
+  );
+  return { ...r, containsPart, returned };
+}
+
+// The playlist above may be up to max-age (1 s) old from CloudFront's cache, so the "next" part may
+// already exist, and the first request may come back at once. Its answer is fresh and arrives just as
+// a part is published, so the second request, for the part after it, must wait about a whole part.
+const sync = await blockingRequest(ll.playlist);
+const r = sync.returned ? await blockingRequest(sync.returned) : sync;
+const containsPart = r.containsPart;
 
 const std = await firstMedia(stdUrl);
 lines.push(`std  target duration ${std.playlist.targetDuration ?? '?'} s`);

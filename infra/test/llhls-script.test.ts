@@ -6,19 +6,26 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { advance, render } from './llhls-render.js';
 
 const INFRA = join(import.meta.dirname, '..');
 const fixture = (name: string) => readFileSync(join(INFRA, 'test', 'fixtures', `${name}.m3u8`), 'utf8');
 const LL = '/out/v1/latency-demo/latency-demo/ll';
 const STD = '/out/v1/latency-demo/latency-demo/std';
 
-/** What the fake CDN does with the blocking request (the one with _HLS_msn). */
-let blocking: { holdMs: number; xCache: string; body: string; status: number };
-let blockingQuery = '';
+/**
+ * What the fake CDN does with blocking requests (the ones with _HLS_msn): hold each one for
+ * holdMs[i] (the last value repeats), then answer with a playlist that lists the requested part,
+ * in the same shape as fixtures/ll-media.m3u8 (sequence 1230, 2 parts of 0.5 s per segment), or `body`.
+ */
+let blocking: { holdMs: number[]; xCache: string; body?: string; status: number };
+let blockingQueries: string[] = [];
 beforeEach(() => {
-  blocking = { holdMs: 300, xCache: 'Miss from cloudfront', body: fixture('ll-media-boundary'), status: 200 };
-  blockingQuery = '';
+  blocking = { holdMs: [300], xCache: 'Miss from cloudfront', status: 200 };
+  blockingQueries = [];
 });
+const listing = (msn: number, part: number) =>
+  render(advance({ mediaSequence: 1230, segments: msn - 1230, trailingParts: part, partTarget: 0.5, partsPerSegment: 2 }));
 
 let server: Server;
 let base = '';
@@ -29,8 +36,10 @@ beforeAll(async () => {
       res.writeHead(status, { 'content-type': 'application/vnd.apple.mpegurl', 'x-cache': xCache }).end(body);
     if (url.pathname === `${LL}/index.m3u8`) return send(fixture('ll-multivariant'));
     if (url.pathname === `${LL}/index_1.m3u8` && url.searchParams.has('_HLS_msn')) {
-      blockingQuery = url.search;
-      return void setTimeout(() => send(blocking.body, blocking.status, blocking.xCache), blocking.holdMs);
+      blockingQueries.push(url.search);
+      const hold = blocking.holdMs[Math.min(blockingQueries.length - 1, blocking.holdMs.length - 1)];
+      const body = blocking.body ?? listing(Number(url.searchParams.get('_HLS_msn')), Number(url.searchParams.get('_HLS_part')));
+      return void setTimeout(() => send(body, blocking.status, blocking.xCache), hold);
     }
     if (url.pathname === `${LL}/index_1.m3u8`) return send(fixture('ll-media'));
     if (url.pathname === `${STD}/index.m3u8`) return send(fixture('std-multivariant'));
@@ -67,12 +76,20 @@ describe('llhls-check.sh', () => {
   test('pass: held at the origin, CloudFront miss, the part is listed', async () => {
     const r = await check();
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(blockingQuery).toBe('?_HLS_msn=1234&_HLS_part=1');
+    // first the next part after the (possibly stale) playlist, then the part after that one
+    expect(blockingQueries).toEqual(['?_HLS_msn=1234&_HLS_part=1', '?_HLS_msn=1235&_HLS_part=0']);
     expect(r.stdout).toContain(`ll   ${base}${LL}/index_1.m3u8`);
     expect(r.stdout).toContain('part target 0.5 s, can block reload: yes');
     expect(r.stdout).toMatch(/blocking request _HLS_msn=1234&_HLS_part=1: 200 in \d+ ms, x-cache Miss from cloudfront, part listed: yes/);
+    expect(r.stdout).toMatch(/blocking request _HLS_msn=1235&_HLS_part=0: 200 in \d+ ms, x-cache Miss from cloudfront, part listed: yes/);
     expect(r.stdout).toContain('std  target duration 6 s');
     expect(r.stdout).toMatch(/result: blocking requests reach the origin$/m);
+  });
+
+  test('pass when the first answer is immediate (stale playlist) and the second is held', async () => {
+    blocking.holdMs = [0, 400];
+    const r = await check();
+    expect(r.status, r.stdout).toBe(0);
   });
 
   test('a cache hit fails', async () => {
@@ -83,7 +100,7 @@ describe('llhls-check.sh', () => {
   });
 
   test('an answer that came back at once fails', async () => {
-    blocking.holdMs = 0;
+    blocking.holdMs = [0];
     const r = await check();
     expect(r.status).toBe(1);
     expect(r.stdout).toMatch(/answered in \d+ ms, less than half a part \(250 ms\): not held/);
