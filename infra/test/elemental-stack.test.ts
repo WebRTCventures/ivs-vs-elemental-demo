@@ -122,6 +122,7 @@ describe('ElementalStack', () => {
         GopClosedCadence: 1,
         SceneChangeDetect: 'DISABLED',
         RateControlMode: 'CBR',
+        QualityLevel: 'STANDARD_QUALITY',
         FramerateControl: 'SPECIFIED',
         FramerateNumerator: 30,
         FramerateDenominator: 1,

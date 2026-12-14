@@ -123,6 +123,7 @@ export class ElementalStack extends Stack {
             h264Settings: {
               profile: 'MAIN',
               rateControlMode: 'CBR',
+              qualityLevel: 'STANDARD_QUALITY', // the price tier: ENHANCED_QUALITY costs 3x per output
               bitrate: r.bitrate,
               framerateControl: 'SPECIFIED',
               framerateNumerator: 30,
