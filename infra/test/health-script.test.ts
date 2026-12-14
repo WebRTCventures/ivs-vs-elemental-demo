@@ -9,6 +9,7 @@ const SENTINEL = 'sk_us-east-1_SENTINELsecret123';
 function health(env: Record<string, string>, args: string[] = []) {
   const r = spawnSync(join(INFRA, 'scripts', 'ivs-health.sh'), args, {
     encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'], // see STDIO in ivs-env.test.ts
     env: { ...process.env, PATH: `${join(INFRA, 'test', 'stub')}:${process.env.PATH}`, ...env },
   });
   expect(r.stdout + r.stderr).not.toContain(SENTINEL);

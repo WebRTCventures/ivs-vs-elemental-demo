@@ -12,6 +12,10 @@ const SENTINEL = 'sk_us-east-1_SENTINELsecret123';
 const STUB_URL = 'rtmps://a1b2c3d4e5f6.global-contribute.live-video.net:443/app';
 // Absolute path, so a test can run with an empty PATH.
 const BASH = execFileSync('/bin/sh', ['-c', 'command -v bash'], { encoding: 'utf8' }).trim();
+// stdin from /dev/null, not Node's default socket. Bash treats a socket on stdin as "started by a
+// remote shell daemon", and nixpkgs' bash then sources /etc/bashrc. On NixOS that re-runs
+// /etc/set-environment, which resets PATH and drops the stub (and the dev shell).
+const STDIO: ['ignore', 'pipe', 'pipe'] = ['ignore', 'pipe', 'pipe'];
 const tmp = mkdtempSync(join(tmpdir(), 'ivs-env-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -41,6 +45,7 @@ echo "@leftovers=$(declare -F | grep -c latency_demo)$(compgen -v | grep -c late
 echo "@alive=yes"`;
   const r = spawnSync(BASH, ['-c', body], {
     encoding: 'utf8',
+    stdio: STDIO,
     env: { HOME: tmp, PATH: path, STUB_LOG: log, EXPECT_KEY: SENTINEL, ...env },
   });
   const report: Record<string, string> = {};
@@ -110,7 +115,7 @@ describe('ivs-env.sh', () => {
 
   test('executed instead of sourced: exits 2 without calling AWS', () => {
     const log = join(tmp, 'exec.log');
-    const r = spawnSync(SCRIPT, [], { encoding: 'utf8', env: { PATH: `${STUB_DIR}:${process.env.PATH}`, STUB_LOG: log } });
+    const r = spawnSync(SCRIPT, [], { encoding: 'utf8', stdio: STDIO, env: { PATH: `${STUB_DIR}:${process.env.PATH}`, STUB_LOG: log } });
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/source this file instead of running it/);
     expect(() => readFileSync(log)).toThrow();
