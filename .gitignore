@@ -3,3 +3,4 @@
 node_modules/
 recordings/
 coverage/
+cdk.out/

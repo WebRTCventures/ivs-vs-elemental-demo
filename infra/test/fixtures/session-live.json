@@ -1,0 +1,78 @@
+{
+  "streamSession": {
+    "streamId": "st-1AbCdEfGhIjKlMnOpQrStUv",
+    "startTime": "2026-12-14T17:15:15+00:00",
+    "channel": {
+      "arn": "arn:aws:ivs:us-east-1:123456789012:channel/AbCdEf123456",
+      "name": "latency-demo-ivs",
+      "latencyMode": "LOW",
+      "type": "STANDARD",
+      "recordingConfigurationArn": "",
+      "ingestEndpoint": "a1b2c3d4e5f6.global-contribute.live-video.net",
+      "playbackUrl": "https://a1b2c3d4e5f6.us-east-1.playback.live-video.net/api/video/v1/us-east-1.123456789012.channel.AbCdEf123456.m3u8",
+      "authorized": false,
+      "insecureIngest": false,
+      "preset": ""
+    },
+    "ingestConfiguration": {
+      "video": {
+        "avcProfile": "Main",
+        "avcLevel": "4.0",
+        "codec": "avc1.4D4028",
+        "encoder": "Lavf63.1.102",
+        "targetBitrate": 5859000,
+        "targetFramerate": 30,
+        "videoHeight": 1080,
+        "videoWidth": 1920,
+        "level": "4.0",
+        "track": "Track0",
+        "profile": "Main"
+      },
+      "audio": {
+        "codec": "mp4a.40.2",
+        "targetBitrate": 125000,
+        "sampleRate": 48000,
+        "channels": 2,
+        "track": "Track0"
+      }
+    },
+    "ingestConfigurations": {
+      "videoConfigurations": [
+        {
+          "codec": "avc1.4D4028",
+          "encoder": "Lavf63.1.102",
+          "targetBitrate": 5859000,
+          "targetFramerate": 30,
+          "videoHeight": 1080,
+          "videoWidth": 1920,
+          "level": "4.0",
+          "track": "Track0",
+          "profile": "Main"
+        }
+      ],
+      "audioConfigurations": [
+        {
+          "codec": "mp4a.40.2",
+          "targetBitrate": 125000,
+          "sampleRate": 48000,
+          "channels": 2,
+          "track": "Track0"
+        }
+      ]
+    },
+    "truncatedEvents": [
+      {
+        "name": "Stream Start",
+        "type": "IVS Stream State Change",
+        "eventTime": "2026-12-14T17:15:17+00:00",
+        "code": ""
+      },
+      {
+        "name": "Session Created",
+        "type": "IVS Stream State Change",
+        "eventTime": "2026-12-14T17:15:15+00:00",
+        "code": ""
+      }
+    ]
+  }
+}

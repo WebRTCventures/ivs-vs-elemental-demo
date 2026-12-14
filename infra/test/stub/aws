@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Stand-in for the AWS CLI in tests. Behavior comes from STUB_* environment variables; every call's
+# argv is appended to $STUB_LOG (if set), one call per line.
+[[ -n ${STUB_LOG:-} ]] && printf '%s\n' "$*" >>"$STUB_LOG"
+
+fail() { echo "$1" >&2; exit "${2:-254}"; }
+
+case "$1 $2" in
+  "sts get-caller-identity")
+    [[ -n ${STUB_NOCREDS:-} ]] && fail "Unable to locate credentials. You can configure credentials by running \"aws configure\"." 253
+    echo "123456789012 arn:aws:iam::123456789012:user/demo AIDAEXAMPLE" ;;
+  "cloudformation describe-stacks")
+    [[ -n ${STUB_NOSTACK:-} ]] && fail "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id latency-demo-ivs does not exist"
+    echo "${STUB_URL-rtmps://a1b2c3d4e5f6.global-contribute.live-video.net:443/app}" ;;
+  "cloudformation describe-stack-resource")
+    [[ -n ${STUB_NO_RESOURCE:-} ]] && fail "An error occurred (ValidationError) when calling the DescribeStackResource operation: Resource not found"
+    case " $* " in
+      *" --logical-resource-id StreamKey "*) echo "arn:aws:ivs:us-east-1:123456789012:stream-key/AbCdEf123456" ;;
+      *" --logical-resource-id Channel "*) echo "arn:aws:ivs:us-east-1:123456789012:channel/AbCdEf123456" ;;
+      *) fail "unexpected logical id: $*" ;;
+    esac ;;
+  "ivs get-stream-key")
+    [[ -n ${STUB_DENY_KEY:-} ]] && fail "An error occurred (AccessDeniedException) when calling the GetStreamKey operation"
+    echo "${STUB_KEY-sk_us-east-1_SENTINELsecret123}" ;;
+  "ivs get-stream-session")
+    [[ -n ${STUB_NO_SESSION:-} ]] && fail "An error occurred (ResourceNotFoundException) when calling the GetStreamSession operation: stream session not found"
+    cat "${STUB_SESSION:?STUB_SESSION must name a fixture}" ;;
+  *) fail "stub aws: unexpected call: $*" ;;
+esac
