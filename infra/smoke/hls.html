@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Smoke test for paths B and C: plays a CloudFront URL in hls.js and shows the player's own latency estimate.
+     Serve with `node infra/smoke/serve.mjs`, then open
+     http://127.0.0.1:8080/hls.html?url=<LlPlaybackUrl>&mode=ll   (path B) or ?url=<StdPlaybackUrl> (path C). -->
+<meta charset="utf-8">
+<title>latency-demo: hls.js smoke test</title>
+<style>body{font:14px monospace;margin:16px} video{width:960px;display:block;background:#000}</style>
+<video id="video" playsinline muted autoplay></video>
+<pre id="status">loading…</pre>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js"></script>
+<script>
+  const status = document.getElementById('status');
+  const params = new URLSearchParams(location.search);
+  const url = params.get('url');
+  const mode = params.get('mode') === 'll' ? 'll' : 'std'; // ll: path B, std: path C
+  if (!url) {
+    status.textContent = 'Add ?url=<LlPlaybackUrl or StdPlaybackUrl>&mode=ll|std (latency-demo-elemental outputs)';
+  } else if (!Hls.isSupported()) {
+    status.textContent = 'This browser is not supported by hls.js (no Media Source Extensions)';
+  } else {
+    // Path B states low-latency mode; path C takes hls.js defaults (which also enable it, with no effect on plain HLS).
+    const hls = new Hls(mode === 'll' ? { lowLatencyMode: true } : {});
+    hls.loadSource(url);
+    hls.attachMedia(document.getElementById('video'));
+    setInterval(() => { // the player's own estimate, not a measurement
+      const level = hls.levels[hls.currentLevel];
+      status.textContent =
+        `mode ${mode}  lowLatencyMode ${hls.config.lowLatencyMode}  live latency ${hls.latency.toFixed(2)} s  ` +
+        `rendition ${level ? level.height + 'p' : '?'}  hls.js ${Hls.version}`;
+    }, 1000);
+  }
+</script>

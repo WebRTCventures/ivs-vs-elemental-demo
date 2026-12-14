@@ -1,4 +1,5 @@
 import { App } from 'aws-cdk-lib';
+import { ElementalStack } from '../lib/elemental-stack.js';
 import { IvsStack } from '../lib/ivs-stack.js';
 import { tagDemo } from '../lib/tags.js';
 
@@ -12,4 +13,4 @@ const env = {
 tagDemo(app); // every resource in every stack gets the demo tags
 
 new IvsStack(app, 'latency-demo-ivs', { env }); // path A
-// The Elemental stack (paths B and C) is added here: new ElementalStack(app, 'latency-demo-elemental', { env });
+new ElementalStack(app, 'latency-demo-elemental', { env }); // paths B and C: needs -c myPublicIp=<ip>/32

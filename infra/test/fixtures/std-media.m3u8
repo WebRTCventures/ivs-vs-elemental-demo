@@ -1,0 +1,12 @@
+#EXTM3U
+#EXT-X-VERSION:6
+## Hand-written in MediaPackage v2's shape; replace with a captured playlist (tasks.md 1.5).
+#EXT-X-TARGETDURATION:6
+#EXT-X-MEDIA-SEQUENCE:205
+#EXT-X-MAP:URI="index_1_init.mp4"
+#EXTINF:6.000,
+index_1_205.mp4
+#EXTINF:6.000,
+index_1_206.mp4
+#EXTINF:6.000,
+index_1_207.mp4

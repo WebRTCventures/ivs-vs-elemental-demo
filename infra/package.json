@@ -2,7 +2,7 @@
   "name": "latency-demo-infra",
   "version": "1.0.0",
   "private": true,
-  "description": "CDK app for the latency demo: the IVS stack (path A), plus scripts and a smoke-test page",
+  "description": "CDK app for the latency demo: the IVS stack (path A) and the Elemental stack (paths B and C), plus channel scripts, an LL-HLS check and smoke-test pages",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "cdk": "cdk",
-    "health": "tsx src/health-cli.ts"
+    "health": "tsx src/health-cli.ts",
+    "llhls": "tsx src/llhls-cli.ts"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.278.0",
