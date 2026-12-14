@@ -97,6 +97,8 @@ export class ElementalStack extends Stack {
       }],
       encoderSettings: {
         timecodeConfig: { source: 'SYSTEMCLOCK' },
+        // Thumbnails are on unless disabled, and would need S3 access (they're only a console preview).
+        thumbnailConfiguration: { state: 'DISABLED' },
         audioDescriptions: [{
           name: 'aac',
           audioSelectorName: 'audio',

@@ -104,6 +104,7 @@ describe('ElementalStack', () => {
     const [[, channel]] = resourcesOf(json, 'AWS::MediaLive::Channel');
     const enc = channel.Properties.EncoderSettings;
     expect(enc.OutputGroups).toHaveLength(1);
+    expect(enc.ThumbnailConfiguration).toEqual({ State: 'DISABLED' }); // no S3 access needed
     const hls = enc.OutputGroups[0].OutputGroupSettings.HlsGroupSettings;
     expect(hls.SegmentLength).toBe(1);
     expect(hls.MinSegmentLength).toBeGreaterThan(0);
