@@ -8,6 +8,11 @@ import { DEMO_TAGS, tagDemo } from '../lib/tags.js';
 
 const IP = '203.0.113.10/32';
 
+/** The MediaPackage v2 ARN in IAM's documented form, as CloudFormation builds it. */
+const mpArn = (path: string) => ({
+  'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':mediapackagev2:us-east-1:', { Ref: 'AWS::AccountId' }, `:channelGroup/latency-demo/${path}`]],
+});
+
 /** Builds the stack the same way bin/app.ts does, with myPublicIp in context (null: no context). */
 function build(ip: string | null = IP): ElementalStack {
   const app = new App({ context: ip === null ? {} : { myPublicIp: ip } });
@@ -203,20 +208,10 @@ describe('ElementalStack', () => {
     const policies = resourcesOf(json, 'AWS::IAM::Policy');
     expect(policies).toHaveLength(1);
     expect(policies[0][1].Properties.PolicyDocument.Statement).toEqual([
-      { Action: 'mediapackagev2:PutObject', Effect: 'Allow', Resource: { 'Fn::GetAtt': ['PackageChannel', 'Arn'] } },
+      { Action: 'mediapackagev2:PutObject', Effect: 'Allow', Resource: mpArn('channel/latency-demo') },
     ]);
-    template.hasResourceProperties('AWS::MediaPackageV2::ChannelPolicy', {
-      Policy: {
-        Statement: [
-          {
-            Effect: 'Allow',
-            Principal: { AWS: { 'Fn::GetAtt': [Match.stringLikeRegexp('^MediaLiveRole'), 'Arn'] } },
-            Action: 'mediapackagev2:PutObject',
-            Resource: { 'Fn::GetAtt': ['PackageChannel', 'Arn'] },
-          },
-        ],
-      },
-    });
+    // Same-account delivery needs no channel policy (and a CloudFormation-made one was rejected on the first deploy).
+    template.resourceCountIs('AWS::MediaPackageV2::ChannelPolicy', 0);
   });
 
   test('the wildcard check catches a "*" resource (so it is not vacuous)', () => {
@@ -232,13 +227,14 @@ describe('ElementalStack', () => {
       const p = json.Resources[policyId];
       expect(p.Type).toBe('AWS::MediaPackageV2::OriginEndpointPolicy');
       expect(p.Properties.OriginEndpointName).toBe(name);
+      expect(p.DependsOn).toContain(endpointId);
       const stmts = p.Properties.Policy.Statement;
       expect(stmts).toHaveLength(1);
       expect(stmts[0]).toMatchObject({
         Effect: 'Allow',
         Principal: { Service: 'cloudfront.amazonaws.com' },
         Action: 'mediapackagev2:GetObject',
-        Resource: { 'Fn::GetAtt': [endpointId, 'Arn'] },
+        Resource: mpArn(`channel/latency-demo/originEndpoint/${name}`),
       });
       expect(JSON.stringify(stmts[0].Condition.StringEquals['AWS:SourceArn'])).toContain(distId);
     }

@@ -1,4 +1,4 @@
-import { Annotations, CfnOutput, Duration, Fn, Stack, type StackProps } from 'aws-cdk-lib';
+import { Annotations, ArnFormat, CfnOutput, Duration, Fn, Stack, type StackProps } from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import { HttpOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -32,6 +32,15 @@ export class ElementalStack extends Stack {
       Annotations.of(this).addError((e as Error).message);
     }
 
+    /** arn:<partition>:mediapackagev2:<region>:<account>:channelGroup/latency-demo/<path> */
+    const mpArn = (...path: string[]) =>
+      this.formatArn({
+        service: 'mediapackagev2',
+        resource: 'channelGroup',
+        resourceName: [GROUP, ...path].join('/'),
+        arnFormat: ArnFormat.SLASH_RESOURCE_NAME,
+      });
+
     // --- MediaPackage v2: one channel, two endpoints ------------------------------------------
     const group = new mediapackage.CfnChannelGroup(this, 'ChannelGroup', { channelGroupName: GROUP });
     const packageChannel = new mediapackage.CfnChannel(this, 'PackageChannel', {
@@ -64,23 +73,12 @@ export class ElementalStack extends Stack {
     const role = new iam.Role(this, 'MediaLiveRole', {
       assumedBy: new iam.ServicePrincipal('medialive.amazonaws.com'),
     });
+    // Same account, so the role's own policy is enough: MediaPackage needs a channel policy only for
+    // senders outside the account. The ARN is built in IAM's documented form (channelGroup/…/channel/…).
     role.addToPolicy(new iam.PolicyStatement({
       actions: ['mediapackagev2:PutObject'], // all MediaLive needs to deliver to MediaPackage v2
-      resources: [packageChannel.attrArn],
+      resources: [mpArn('channel', GROUP)],
     }));
-    new mediapackage.CfnChannelPolicy(this, 'PackageChannelPolicy', {
-      channelGroupName: GROUP,
-      channelName: GROUP,
-      policy: {
-        Version: '2012-10-17',
-        Statement: [{
-          Effect: 'Allow',
-          Principal: { AWS: role.roleArn },
-          Action: 'mediapackagev2:PutObject',
-          Resource: packageChannel.attrArn,
-        }],
-      },
-    }).node.addDependency(packageChannel);
 
     const isg = new medialive.CfnInputSecurityGroup(this, 'InputSecurityGroup', {
       whitelistRules: [{ cidr: publicIp }], // only your machine can push
@@ -210,7 +208,7 @@ export class ElementalStack extends Stack {
             Effect: 'Allow',
             Principal: { Service: 'cloudfront.amazonaws.com' },
             Action: 'mediapackagev2:GetObject',
-            Resource: endpoint.attrArn,
+            Resource: mpArn('channel', GROUP, 'originEndpoint', endpoint.originEndpointName),
             Condition: { StringEquals: { 'AWS:SourceArn': distribution.distributionArn } },
           }],
         },
