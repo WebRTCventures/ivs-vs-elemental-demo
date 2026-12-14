@@ -8,10 +8,6 @@ import { DEMO_TAGS, tagDemo } from '../lib/tags.js';
 
 const IP = '203.0.113.10/32';
 
-/** The MediaPackage v2 ARN in IAM's documented form, as CloudFormation builds it. */
-const mpArn = (path: string) => ({
-  'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':mediapackagev2:us-east-1:', { Ref: 'AWS::AccountId' }, `:channelGroup/latency-demo/${path}`]],
-});
 
 /** Builds the stack the same way bin/app.ts does, with myPublicIp in context (null: no context). */
 function build(ip: string | null = IP): ElementalStack {
@@ -208,7 +204,7 @@ describe('ElementalStack', () => {
     const policies = resourcesOf(json, 'AWS::IAM::Policy');
     expect(policies).toHaveLength(1);
     expect(policies[0][1].Properties.PolicyDocument.Statement).toEqual([
-      { Action: 'mediapackagev2:PutObject', Effect: 'Allow', Resource: [{ 'Fn::GetAtt': ['PackageChannel', 'Arn'] }, mpArn('channel/latency-demo')] },
+      { Action: 'mediapackagev2:PutObject', Effect: 'Allow', Resource: { 'Fn::GetAtt': ['PackageChannel', 'Arn'] } },
     ]);
     // Same-account delivery needs no channel policy (and a CloudFormation-made one was rejected on the first deploy).
     template.resourceCountIs('AWS::MediaPackageV2::ChannelPolicy', 0);
