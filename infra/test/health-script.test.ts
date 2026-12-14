@@ -21,14 +21,14 @@ describe('ivs-health.sh', () => {
   test('clean session: exit 0, no disconnects', () => {
     const r = health({ STUB_SESSION: fixture('clean') });
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain('video  avc1.4D4028 Main 1920x1080 @ 30 fps, target 6000 kbps');
+    expect(r.stdout).toContain('video  avc1.4D4028 Main 1920x1080 @ 30 fps, target 5859 kbps');
     expect(r.stdout).toMatch(/result: no disconnects \(minimum 10 min\)$/m);
   });
 
   test('starvation: exit 1, names the event', () => {
     const r = health({ STUB_SESSION: fixture('starvation') });
     expect(r.status).toBe(1);
-    expect(r.stdout).toContain('  - 2026-12-06T15:06:01Z Starvation Start');
+    expect(r.stdout).toContain('  - 2026-12-14T17:20:03+00:00 Starvation Start');
   });
 
   test('never streamed: exit 1 with a clear message', () => {

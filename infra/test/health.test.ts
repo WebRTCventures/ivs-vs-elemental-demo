@@ -7,23 +7,24 @@ import { isDisconnectEvent, sortEvents, summarizeSession, type StreamSession } f
 
 const fixture = (name: string): StreamSession =>
   JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', `session-${name}.json`), 'utf8')).streamSession;
-const NOW = Date.parse('2026-12-06T15:20:00Z');
+const NOW = Date.parse('2026-12-14T17:35:15Z');
 
 describe('summarizeSession', () => {
-  test('clean 11.6-minute session passes and prints ingest settings and events oldest first', () => {
+  // IVS reports targetBitrate in units of 1.024 bits: the source's 6000k/128k show up as 5859000/125000.
+  test('clean 11.7-minute session passes and prints ingest settings and events oldest first', () => {
     const r = summarizeSession(fixture('clean'), { minMinutes: 10, now: NOW });
     expect(r.ok).toBe(true);
     expect(r.lines).toEqual([
-      'stream st-1A2b3C4d5E6f7G8h9I0jKlMnO',
-      'start  2026-12-06T15:00:02Z',
-      'end    2026-12-06T15:11:40Z   (11.6 min)',
-      'video  avc1.4D4028 Main 1920x1080 @ 30 fps, target 6000 kbps',
-      'audio  mp4a.40.2 2 ch 48000 Hz, target 128 kbps',
+      'stream st-1AbCdEfGhIjKlMnOpQrStUv',
+      'start  2026-12-14T17:15:15+00:00',
+      'end    2026-12-14T17:26:55+00:00   (11.7 min)',
+      'video  avc1.4D4028 Main 1920x1080 @ 30 fps, target 5859 kbps',
+      'audio  mp4a.40.2 2 ch 48000 Hz, target 125 kbps',
       'events (oldest first):',
-      '  2026-12-06T15:00:02Z  IVS Stream State Change  Session Created',
-      '  2026-12-06T15:00:05Z  IVS Stream State Change  Stream Start',
-      '  2026-12-06T15:11:40Z  IVS Stream State Change  Session Ended',
-      '  2026-12-06T15:11:41Z  IVS Stream State Change  Stream End',
+      '  2026-12-14T17:15:15+00:00  IVS Stream State Change  Session Created',
+      '  2026-12-14T17:15:17+00:00  IVS Stream State Change  Stream Start',
+      '  2026-12-14T17:26:55+00:00  IVS Stream State Change  Session Ended',
+      '  2026-12-14T17:26:57+00:00  IVS Stream State Change  Stream End',
       'result: no disconnects (minimum 10 min)',
     ]);
   });
@@ -31,7 +32,7 @@ describe('summarizeSession', () => {
   test('starvation mid-session fails and names the event', () => {
     const r = summarizeSession(fixture('starvation'), { minMinutes: 10, now: NOW });
     expect(r.ok).toBe(false);
-    expect(r.disconnects).toEqual(['2026-12-06T15:06:01Z Starvation Start']);
+    expect(r.disconnects).toEqual(['2026-12-14T17:20:03+00:00 Starvation Start']);
     expect(r.lines.at(-2)).toBe('result: 1 problem(s) (minimum 10 min):');
   });
 
@@ -47,14 +48,15 @@ describe('summarizeSession', () => {
     const live = fixture('live');
     const r = summarizeSession(live, { minMinutes: 10, now: NOW });
     expect(r.lines[2]).toBe('end    live   (20.0 min so far)');
+    expect(r.lines.at(-1)).toBe('result: no disconnects (minimum 10 min)');
     expect(r.ok).toBe(true);
-    const early = summarizeSession(live, { minMinutes: 10, now: Date.parse('2026-12-06T15:05:02Z') });
+    const early = summarizeSession(live, { minMinutes: 10, now: Date.parse('2026-12-14T17:20:15Z') });
     expect(early.disconnects).toEqual(['session has been live for 5.0 min, less than 10 min']);
   });
 
   test('falls back to the deprecated singular ingestConfiguration (avcProfile)', () => {
     const r = summarizeSession(fixture('singular'), { minMinutes: 10, now: NOW });
-    expect(r.lines[3]).toBe('video  avc1.4D4028 Main 1920x1080 @ 30 fps, target 6000 kbps');
+    expect(r.lines[3]).toBe('video  avc1.4D4028 Main 1920x1080 @ 30 fps, target 5859 kbps');
   });
 
   test('missing fields print as ?', () => {
