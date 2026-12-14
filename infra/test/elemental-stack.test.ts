@@ -208,7 +208,7 @@ describe('ElementalStack', () => {
     const policies = resourcesOf(json, 'AWS::IAM::Policy');
     expect(policies).toHaveLength(1);
     expect(policies[0][1].Properties.PolicyDocument.Statement).toEqual([
-      { Action: 'mediapackagev2:PutObject', Effect: 'Allow', Resource: mpArn('channel/latency-demo') },
+      { Action: 'mediapackagev2:PutObject', Effect: 'Allow', Resource: [{ 'Fn::GetAtt': ['PackageChannel', 'Arn'] }, mpArn('channel/latency-demo')] },
     ]);
     // Same-account delivery needs no channel policy (and a CloudFormation-made one was rejected on the first deploy).
     template.resourceCountIs('AWS::MediaPackageV2::ChannelPolicy', 0);
@@ -234,9 +234,9 @@ describe('ElementalStack', () => {
         Effect: 'Allow',
         Principal: { Service: 'cloudfront.amazonaws.com' },
         Action: 'mediapackagev2:GetObject',
-        Resource: mpArn(`channel/latency-demo/originEndpoint/${name}`),
+        Resource: { 'Fn::GetAtt': [endpointId, 'Arn'] },
       });
-      expect(JSON.stringify(stmts[0].Condition.StringEquals['AWS:SourceArn'])).toContain(distId);
+      expect(JSON.stringify(stmts[0].Condition.StringEquals['aws:SourceArn'])).toContain(distId);
     }
   });
 

@@ -74,10 +74,11 @@ export class ElementalStack extends Stack {
       assumedBy: new iam.ServicePrincipal('medialive.amazonaws.com'),
     });
     // Same account, so the role's own policy is enough: MediaPackage needs a channel policy only for
-    // senders outside the account. The ARN is built in IAM's documented form (channelGroup/…/channel/…).
+    // senders outside the account. Both ARN spellings until a deploy shows which one MediaPackage uses:
+    // CloudFormation's GetAtt and IAM's documented channelGroup/…/channel/… form.
     role.addToPolicy(new iam.PolicyStatement({
       actions: ['mediapackagev2:PutObject'], // all MediaLive needs to deliver to MediaPackage v2
-      resources: [mpArn('channel', GROUP)],
+      resources: [packageChannel.attrArn, mpArn('channel', GROUP)],
     }));
 
     const isg = new medialive.CfnInputSecurityGroup(this, 'InputSecurityGroup', {
@@ -205,11 +206,12 @@ export class ElementalStack extends Stack {
         policy: {
           Version: '2012-10-17',
           Statement: [{
+            Sid: 'AllowCloudFrontServicePrincipal',
             Effect: 'Allow',
             Principal: { Service: 'cloudfront.amazonaws.com' },
             Action: 'mediapackagev2:GetObject',
-            Resource: mpArn('channel', GROUP, 'originEndpoint', endpoint.originEndpointName),
-            Condition: { StringEquals: { 'AWS:SourceArn': distribution.distributionArn } },
+            Resource: endpoint.attrArn, // the endpoint's own ARN, as CDK's MediaPackage v2 construct uses
+            Condition: { StringEquals: { 'aws:SourceArn': distribution.distributionArn } },
           }],
         },
       }).node.addDependency(endpoint);
