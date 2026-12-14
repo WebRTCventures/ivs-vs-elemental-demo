@@ -25,6 +25,10 @@ interface Run { status: number | null; stdout: string; stderr: string; report: R
 function source(prelude: string, env: Record<string, string> = {}, path = `${STUB_DIR}:${process.env.PATH}`): Run {
   const log = join(tmp, `calls-${Math.random().toString(36).slice(2)}.log`);
   const body = `${prelude}
+# Diagnostics, shown when a test fails: which bash ran, what PATH it saw, which aws it would use.
+echo "@bash=$BASH"
+echo "@aws=$(command -v aws || echo none)"
+echo "@path=$PATH"
 before="$- $(shopt -po pipefail || true)"
 # A set -e caller that wants to handle the failure sources it like this:
 . "${SCRIPT}" && rc=0 || rc=$?
@@ -46,6 +50,12 @@ echo "@alive=yes"`;
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, report, calls };
 }
 
+/** Shown with a failed assertion: the shell the script ran in, and what it printed. */
+function diagnose(r: Run): string {
+  const { bash, aws, path } = r.report;
+  return `\n  bash: ${bash}\n  aws:  ${aws}\n  PATH: ${path}\n  BASH used by tests: ${BASH}\n  stderr: ${r.stderr.trim()}\n`;
+}
+
 function expectNoKey(r: Run) {
   expect(r.stdout).not.toContain(SENTINEL);
   expect(r.stderr).not.toContain(SENTINEL);
@@ -55,7 +65,7 @@ describe('ivs-env.sh', () => {
   for (const prelude of ['', 'set -euo pipefail']) {
     test(`exports both variables without printing the key (caller: "${prelude || 'default options'}")`, () => {
       const r = source(prelude);
-      expect(r.report).toMatchObject({ rc: '0', url: STUB_URL, key: 'expected', opts: 'same', leftovers: '00', alive: 'yes' });
+      expect(r.report, diagnose(r)).toMatchObject({ rc: '0', url: STUB_URL, key: 'expected', opts: 'same', leftovers: '00', alive: 'yes' });
       expect(r.stdout).toContain(`Exported IVS_INGEST_URL=${STUB_URL} and IVS_STREAM_KEY=<redacted>`);
       expectNoKey(r);
     });
@@ -81,7 +91,7 @@ describe('ivs-env.sh', () => {
     for (const prelude of ['', 'set -e']) {
       test(`${name}: returns 1, keeps prior values (caller: "${prelude || 'default options'}")`, () => {
         const r = source(`${prelude}\nexport IVS_INGEST_URL=prior-url IVS_STREAM_KEY=prior-key`, env);
-        expect(r.report).toMatchObject({ rc: '1', url: 'prior-url', key: 'other:9', opts: 'same', leftovers: '00', alive: 'yes' });
+        expect(r.report, diagnose(r)).toMatchObject({ rc: '1', url: 'prior-url', key: 'other:9', opts: 'same', leftovers: '00', alive: 'yes' });
         expect(r.stderr).toMatch(message);
         expectNoKey(r);
         if (badKey) {
@@ -94,7 +104,7 @@ describe('ivs-env.sh', () => {
 
   test('aws CLI missing: names the CLI and the dev shell', () => {
     const r = source('export IVS_STREAM_KEY=prior-key', {}, '/nonexistent');
-    expect(r.report).toMatchObject({ rc: '1', url: 'unset', key: 'other:9', opts: 'same', alive: 'yes' });
+    expect(r.report, diagnose(r)).toMatchObject({ rc: '1', url: 'unset', key: 'other:9', opts: 'same', alive: 'yes' });
     expect(r.stderr).toMatch(/aws CLI not found on PATH; enter the dev shell/);
   });
 
