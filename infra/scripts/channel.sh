@@ -27,14 +27,15 @@ state=$(aws_ medialive describe-channel --channel-id "$id" --query State --outpu
 if [[ $state == "$want" ]]; then
   echo "Channel $id is already $want."
 else
-  # A push input must be receiving when the channel starts.
-  [[ $1 == start ]] && echo "Starting channel $id. stream.sh live must already be pushing to MediaLive."
+  # The RTMP input only accepts connections while the channel runs, so the source comes after this.
+  [[ $1 == start ]] && echo "Starting channel $id. Start stream.sh live once it is RUNNING."
   aws_ medialive "$verb" --channel-id "$id" >/dev/null
   # The CLI waiter is the time limit: 10 min to RUNNING, 5 min to IDLE.
   aws_ medialive wait "$waiter" --channel-id "$id" ||
     die "channel $id did not reach $want in time (now $(aws_ medialive describe-channel --channel-id "$id" --query State --output text))"
   echo "Channel $id is $want."
 fi
+[[ $1 == start ]] && echo "Now start (or restart) ./source/stream.sh live: it doesn't reconnect on its own."
 
 if [[ $1 == start ]]; then
   aws_ cloudformation describe-stacks --stack-name "$stack" --output text \

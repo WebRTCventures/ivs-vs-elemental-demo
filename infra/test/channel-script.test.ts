@@ -27,10 +27,11 @@ function run(script: string, args: string[] = [], env: Record<string, string> = 
 const called = (calls: string[], op: string) => calls.some((c) => c.startsWith(op));
 
 describe('channel scripts', () => {
-  test('start from IDLE: reminds, starts, waits, prints both playback URLs', () => {
+  test('start from IDLE: starts, waits, says to start the source after, prints both playback URLs', () => {
     const r = run('start-channel.sh', [], { STUB_STATE: 'IDLE' });
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain('stream.sh live must already be pushing to MediaLive');
+    expect(r.stdout).toContain('Start stream.sh live once it is RUNNING.');
+    expect(r.stdout).toContain("Now start (or restart) ./source/stream.sh live: it doesn't reconnect on its own.");
     expect(r.stdout).toContain('Channel 1234567 is RUNNING.');
     expect(r.stdout).toMatch(/^LlPlaybackUrl\thttps:\/\/example\.cloudfront\.net\/.*\/ll\/index\.m3u8$/m);
     expect(r.stdout).toMatch(/^StdPlaybackUrl\thttps:\/\/example\.cloudfront\.net\/.*\/std\/index\.m3u8$/m);
@@ -43,6 +44,7 @@ describe('channel scripts', () => {
     const r = run('start-channel.sh', [], { STUB_STATE: 'RUNNING' });
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('Channel 1234567 is already RUNNING.');
+    expect(r.stdout).toContain('Now start (or restart) ./source/stream.sh live');
     expect(called(r.calls, 'medialive start-channel')).toBe(false);
   });
 
