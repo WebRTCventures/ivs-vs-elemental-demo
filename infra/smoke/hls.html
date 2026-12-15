@@ -22,9 +22,13 @@
     const hls = new Hls(mode === 'll' ? { lowLatencyMode: true } : {});
     hls.loadSource(url);
     hls.attachMedia(document.getElementById('video'));
-    setInterval(() => { // the player's own estimate, not a measurement
+    // `now` is this machine's UTC time in the burned-in clock's format, so a screenshot shows the real
+    // delay (now minus the clock in the video) to within the 1 s update. `live latency` is hls.js's
+    // own estimate, not a measurement.
+    setInterval(() => {
       const level = hls.levels[hls.currentLevel];
       status.textContent =
+        `now ${new Date().toISOString().slice(11, 23)} UTC  ` +
         `mode ${mode}  lowLatencyMode ${hls.config.lowLatencyMode}  live latency ${hls.latency.toFixed(2)} s  ` +
         `rendition ${level ? level.height + 'p' : '?'}  hls.js ${Hls.version}`;
     }, 1000);
