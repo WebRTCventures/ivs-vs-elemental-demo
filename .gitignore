@@ -4,3 +4,5 @@ node_modules/
 recordings/
 coverage/
 cdk.out/
+# can hold your public IP (cdk deploy -c myPublicIp=...)
+cdk.context.json

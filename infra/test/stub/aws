@@ -11,12 +11,23 @@ case "$1 $2" in
     echo "123456789012 arn:aws:iam::123456789012:user/demo AIDAEXAMPLE" ;;
   "cloudformation describe-stacks")
     [[ -n ${STUB_NOSTACK:-} ]] && fail "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id latency-demo-ivs does not exist"
-    echo "${STUB_URL-rtmps://a1b2c3d4e5f6.global-contribute.live-video.net:443/app}" ;;
+    case " $* " in
+      *" --stack-name latency-demo-elemental "*)
+        ll=${STUB_LL_URL-https://example.cloudfront.net/out/v1/latency-demo/latency-demo/ll/index.m3u8}
+        std=${STUB_STD_URL-https://example.cloudfront.net/out/v1/latency-demo/latency-demo/std/index.m3u8}
+        case " $* " in
+          *" --output json "*)
+            printf '[{"OutputKey":"LlPlaybackUrl","OutputValue":"%s"},{"OutputKey":"StdPlaybackUrl","OutputValue":"%s"}]\n' "$ll" "$std" ;;
+          *) printf 'LlPlaybackUrl\t%s\nStdPlaybackUrl\t%s\n' "$ll" "$std" ;;
+        esac ;;
+      *) echo "${STUB_URL-rtmps://a1b2c3d4e5f6.global-contribute.live-video.net:443/app}" ;;
+    esac ;;
   "cloudformation describe-stack-resource")
     [[ -n ${STUB_NO_RESOURCE:-} ]] && fail "An error occurred (ValidationError) when calling the DescribeStackResource operation: Resource not found"
     case " $* " in
       *" --logical-resource-id StreamKey "*) echo "arn:aws:ivs:us-east-1:123456789012:stream-key/AbCdEf123456" ;;
       *" --logical-resource-id Channel "*) echo "arn:aws:ivs:us-east-1:123456789012:channel/AbCdEf123456" ;;
+      *" --logical-resource-id MediaLiveChannel "*) echo "1234567" ;;
       *) fail "unexpected logical id: $*" ;;
     esac ;;
   "ivs get-stream-key")
@@ -25,5 +36,10 @@ case "$1 $2" in
   "ivs get-stream-session")
     [[ -n ${STUB_NO_SESSION:-} ]] && fail "An error occurred (ResourceNotFoundException) when calling the GetStreamSession operation: stream session not found"
     cat "${STUB_SESSION:?STUB_SESSION must name a fixture}" ;;
+  "medialive describe-channel") echo "${STUB_STATE:-IDLE}" ;;
+  "medialive start-channel" | "medialive stop-channel") echo "{}" ;;
+  "medialive wait")
+    [[ -n ${STUB_WAIT_FAIL:-} ]] && fail "Waiter ChannelRunning failed: Max attempts exceeded" 255
+    exit 0 ;;
   *) fail "stub aws: unexpected call: $*" ;;
 esac
