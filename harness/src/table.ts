@@ -1,0 +1,39 @@
+// The two markdown tables the post shows: A vs B, and C apart as the reference. Pure.
+import type { Meta } from './csv.js';
+import type { ArmSummary } from './stats.js';
+
+const COLUMNS = ['Arm', 'Samples', 'p50 (s)', 'p95 (s)', 'Min (s)', 'Max (s)', 'Player p50 (s)', 'Decode failures', 'Rendition switches'];
+const VERSION_KEYS = ['ffmpeg', 'hls.js', 'ivs_player', 'chromium', 'playwright'];
+
+const seconds = (ms: number | null) => (ms === null ? 'n/a' : (ms / 1000).toFixed(2));
+
+function row(s: ArmSummary): string {
+  const cells = [s.label, String(s.samples), seconds(s.p50), seconds(s.p95), seconds(s.min), seconds(s.max), seconds(s.playerP50),
+    `${(100 * s.failureRate).toFixed(1)}%`, String(s.switches)];
+  return `| ${cells.join(' | ')} |`;
+}
+
+function table(title: string, arms: ArmSummary[], none: string): string {
+  if (arms.length === 0) return `${none}\n`;
+  return [`### ${title}`, '', `| ${COLUMNS.join(' | ')} |`, `|${COLUMNS.map(() => '---').join('|')}|`, ...arms.map(row), ''].join('\n');
+}
+
+/** Each key once if all runs agree, or `key a / b (differs between runs)`. */
+function versions(metas: Meta[]): string {
+  return VERSION_KEYS.map((k) => {
+    const values = [...new Set(metas.map((m) => m[k] ?? 'unknown'))];
+    return values.length === 1 ? `${k} ${values[0]}` : `${k} ${values.join(' / ')} (differs between runs)`;
+  }).join(', ');
+}
+
+export function formatTables(summaries: ArmSummary[], metas: Meta[]): string {
+  const notes = [...new Set(metas.map((m) => m.note).filter((n): n is string => !!n))];
+  return [
+    table('IVS vs Elemental, low latency', summaries.filter((s) => s.role === 'comparison'), '(no comparison arms in these files)'),
+    table('Reference: Elemental default setup', summaries.filter((s) => s.role === 'reference'), '(no reference arm in these files)'),
+    `Runs: ${metas.map((m) => m.run_id ?? 'unknown').join(', ')}`,
+    `Versions: ${versions(metas)}`,
+    ...(notes.length > 0 ? [`Notes: ${notes.join('; ')}`] : []),
+    '',
+  ].join('\n');
+}

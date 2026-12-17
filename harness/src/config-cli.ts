@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { renameSync, writeFileSync } from 'node:fs';
 import { ARMS, type ArmDef, type ConfiguredArm, type PlayersConfig } from './arms.js';
 
-const region = process.env.LATENCY_DEMO_REGION ?? 'us-east-1';
+const region = process.env.LATENCY_DEMO_REGION || 'us-east-1'; // empty means unset, as in the bash scripts
 const OUT = 'players.json'; // relative to the working directory: npm runs scripts from harness/
 
 function fail(message: string): never {

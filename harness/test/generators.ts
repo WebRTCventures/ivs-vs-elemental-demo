@@ -1,0 +1,42 @@
+// fast-check generators shared by the property tests (design, "Correctness Properties").
+import fc from 'fast-check';
+import { formatPayload } from '../../source/src/payload.js';
+import { MAX_SKEW_MS, makeSample, type Sample } from '../src/sample.js';
+
+export const RUNS = { numRuns: 200 };
+export const tCapture = fc.integer({ min: 1_700_000_000_000, max: 2_000_000_000_000 });
+export const inRange = fc.integer({ min: 0, max: MAX_SKEW_MS });
+export const outOfRange = fc.integer({ min: MAX_SKEW_MS + 1, max: 10 * MAX_SKEW_MS });
+export const garbage = fc.string().filter((s) => !/^[0-9]{13}$/.test(s));
+export const height = fc.oneof(fc.option(fc.constantFrom(360, 480, 720, 1080)), fc.constant(0));
+export const latencies = fc.array(fc.integer({ min: -1000, max: 600_000 }), { minLength: 1, maxLength: 500 });
+export const runId = fc
+  .date({ min: new Date('2026-01-01T00:00:00Z'), max: new Date('2030-12-31T23:59:59Z'), noInvalidDate: true })
+  .map((d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z'));
+export const meta = fc.dictionary(
+  fc.stringMatching(/^[a-z0-9_.]{1,12}$/),
+  fc.string().filter((s) => !/[\r\n]/.test(s)),
+);
+
+/** A Sample built through makeSample, so only valid rows are generated (decoded or failed). */
+export const sample: fc.Arbitrary<Sample> = fc
+  .record({
+    runId,
+    arm: fc.constantFrom('A', 'B', 'C'),
+    tCapture,
+    offset: fc.oneof(inRange, outOfRange),
+    kind: fc.constantFrom('payload', 'garbage', 'none'),
+    junk: garbage,
+    playerReportedMs: fc.option(fc.integer({ min: 0, max: 60_000 })),
+    renditionHeight: height,
+  })
+  .map((r) =>
+    makeSample({
+      runId: r.runId,
+      arm: r.arm,
+      tCapture: r.tCapture,
+      qrText: r.kind === 'payload' ? formatPayload(r.tCapture - r.offset) : r.kind === 'garbage' ? r.junk : null,
+      playerReportedMs: r.playerReportedMs,
+      renditionHeight: r.renditionHeight,
+    }),
+  );

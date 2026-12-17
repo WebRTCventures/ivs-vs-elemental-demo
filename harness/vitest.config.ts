@@ -4,6 +4,5 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     testTimeout: 30_000,
-    passWithNoTests: true, // until the pure modules' tests land (tasks 3 to 7)
   },
 });
