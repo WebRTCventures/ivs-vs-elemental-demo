@@ -6,3 +6,7 @@ coverage/
 cdk.out/
 # can hold your public IP (cdk deploy -c myPublicIp=...)
 cdk.context.json
+# harness: account-specific playback URLs, run output, the page bundle
+harness/players.json
+harness/results/
+harness/dist/

@@ -20,6 +20,12 @@
           ];
           # drawtext uses font=DejaVu Sans Mono; pin it so the clock renders the same everywhere.
           FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+          # Playwright for harness/: npm's playwright package must be the same version as these browsers
+          # (harness/package.json pins it; the harness checks PLAYWRIGHT_NIX_VERSION). Chromium only: no
+          # Firefox, WebKit or headless shell.
+          PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers-chromium}";
+          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true"; # NixOS has none of the distro packages it checks for
+          PLAYWRIGHT_NIX_VERSION = pkgs.playwright-driver.version;
         };
       });
     };
