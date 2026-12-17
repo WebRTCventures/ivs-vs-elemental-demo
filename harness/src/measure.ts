@@ -107,6 +107,8 @@ try {
     if (stop) break;
 
     // One Tick: one picture holds the page's clock and every tile's frame at the same moment.
+    // t_capture isn't in the latency (that's t_ref - t_frame). It's the sanity window for the page
+    // clock, the screenshot timing in the report, the order of rows, and the time in the log lines.
     const tCapture = Date.now();
     const png = PNG.sync.read(await page.screenshot({ type: 'png' }));
     shotTimes.push(Date.now() - tCapture);
