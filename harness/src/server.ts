@@ -18,7 +18,12 @@ export function startServer(port = 0, configPath = DEFAULT_CONFIG): Promise<{ ur
     '/players.json': { file: configPath, type: 'application/json' },
   };
   const server = createServer(async (req, res) => {
-    const route = routes[new URL(req.url ?? '/', 'http://x').pathname];
+    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    if (req.method === 'GET' && path === '/favicon.ico') {
+      res.writeHead(204).end(); // no icon, and no 404 in the page console
+      return;
+    }
+    const route = routes[path];
     if (req.method !== 'GET' || !route) {
       res.writeHead(404).end('not found\n');
       return;

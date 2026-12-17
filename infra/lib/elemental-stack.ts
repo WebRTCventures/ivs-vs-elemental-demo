@@ -167,7 +167,9 @@ export class ElementalStack extends Stack {
       cachePolicyName: NAME,
       // LL-HLS blocking requests: each _HLS_msn/_HLS_part pair is a different playlist
       queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList('_HLS_msn', '_HLS_part'),
-      headerBehavior: cloudfront.CacheHeaderBehavior.none(),
+      // MediaPackage copies the viewer's Origin into access-control-allow-origin. Without Origin in the
+      // key, every page gets the first viewer's copy, and segments are cached for 14 days.
+      headerBehavior: cloudfront.CacheHeaderBehavior.allowList('Origin'),
       cookieBehavior: cloudfront.CacheCookieBehavior.none(),
       minTtl: Duration.seconds(0), // honor MediaPackage's Cache-Control (1 s for LL-HLS playlists)
       defaultTtl: Duration.seconds(1), // only if the origin sends no Cache-Control

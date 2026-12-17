@@ -131,9 +131,14 @@ const browser = await chromium.launch({ headless: false }).catch((e: Error) => {
   fail(`${e.message.split('\n')[0]}\nThe harness needs a desktop session (X11, Wayland or macOS) for headed Chromium.`);
 });
 let ok = true;
+// Why the page went away, if it did, so the error says that instead of Playwright's "Target closed".
+let gone: string | null = null;
+browser.on('disconnected', () => (gone ??= 'Chromium exited'));
 try {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   const page = await context.newPage();
+  page.on('crash', () => (gone ??= 'the page crashed'));
+  page.on('close', () => (gone ??= 'the browser window was closed'));
   page.on('console', (m) => m.type() === 'error' && console.log(`page console error: ${m.text()}`));
   await page.goto(server.url);
 
@@ -146,6 +151,7 @@ try {
   try {
     state = await waitForPlaying(page, arms, START_TIMEOUT_S);
   } catch (e) {
+    if (gone) throw e;
     ok = false;
     console.log(`start: ${(e as Error).message}`);
     state = await readState(page);
@@ -192,7 +198,7 @@ try {
   console.log(`saved ${file}`);
 } catch (e) {
   ok = false;
-  console.error(`probe: ${(e as Error).message}`);
+  console.error(`probe: ${gone ? `stopped: ${gone}` : (e as Error).message}`);
 } finally {
   await browser.close();
   await server.close();
