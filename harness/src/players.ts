@@ -3,6 +3,7 @@
 import type HlsType from 'hls.js';
 import type { Player, PlayerError, PlayerEventType } from 'amazon-ivs-player';
 import type { ConfiguredArm, PlayersConfig } from './arms.js';
+import { startRefClock } from './refclock.js';
 
 // The CDN builds define these globals (pinned in index.html). Only their types come from npm. The
 // npm create() needs a config, but the CDN global's create() takes none, so its type is declared here.
@@ -83,6 +84,18 @@ function addTile(arm: ConfiguredArm): HTMLVideoElement {
   return video;
 }
 
+/** The page's clock, in the grid cell after the last tile (bottom right with three arms), never on a video. */
+function addRefClock() {
+  const figure = document.createElement('figure');
+  const caption = document.createElement('figcaption');
+  caption.textContent = 'Reference clock (page time)';
+  const canvas = document.createElement('canvas');
+  canvas.id = 'ref';
+  figure.append(caption, canvas);
+  document.getElementById('grid')!.append(figure);
+  startRefClock(canvas);
+}
+
 function startIvs(arm: ConfiguredArm): Tile | null {
   if (typeof IVSPlayer === 'undefined') return report(`${arm.arm}: the IVS Web Player SDK failed to load`), null;
   if (!IVSPlayer.isPlayerSupported) return report(`${arm.arm}: this browser is not supported by the IVS Web Player SDK`), null;
@@ -139,6 +152,7 @@ async function main() {
     const tile = arm.player === 'ivs' ? startIvs(arm) : startHls(arm);
     if (tile) tiles.push(tile);
   }
+  addRefClock();
   harness.ready = true;
 }
 

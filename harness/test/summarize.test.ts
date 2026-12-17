@@ -9,7 +9,7 @@ const HARNESS = join(import.meta.dirname, '..');
 const TSX = join(HARNESS, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 const dir = mkdtempSync(join(tmpdir(), 'harness-summarize-'));
 
-const HEAD = 'run_id,arm,t_capture,t_frame,latency_ms,player_reported_ms,rendition_height,decode_ok';
+const HEAD = 'run_id,arm,t_capture,t_ref,t_frame,latency_ms,player_reported_ms,rendition_height,decode_ok';
 function csv(name: string, runId: string, versions: Record<string, string>, rows: string[]): string {
   const meta = { run_id: runId, started: '2026-12-18T15:30:00.000Z', ffmpeg: '9.0.2', 'hls.js': '1.7.5', ivs_player: '1.59.0',
     chromium: '156.0.8078.4', playwright: '1.64.1', note: 'test note', ...versions };
@@ -17,12 +17,12 @@ function csv(name: string, runId: string, versions: Record<string, string>, rows
   writeFileSync(file, [...Object.entries(meta).map(([k, v]) => `# ${k}=${v}`), HEAD, ...rows].join('\n') + '\n');
   return file;
 }
-/** A decoded row: t_capture = 1_800_000_000_000 + i s, t_frame = t_capture - latency. */
-const ok = (run: string, arm: string, i: number, latency: number, reported: number | '', height: number | '') => {
-  const c = 1_800_000_000_000 + i * 1000;
-  return `${run},${arm},${c},${c - latency},${latency},${reported},${height},true`;
-};
-const failed = (run: string, arm: string, i: number, height: number | '' = '') => `${run},${arm},${1_800_000_000_000 + i * 1000},,,,${height},false`;
+/** A decoded row: t_capture = 1_800_000_000_000 + i s, t_ref = t_capture + 40 ms (+ 20 ms on odd i), t_frame = t_ref - latency. */
+const cap = (i: number) => 1_800_000_000_000 + i * 1000;
+const refOf = (i: number) => cap(i) + 40 + (i % 2) * 20;
+const ok = (run: string, arm: string, i: number, latency: number, reported: number | '', height: number | '') =>
+  `${run},${arm},${cap(i)},${refOf(i)},${refOf(i) - latency},${latency},${reported},${height},true`;
+const failed = (run: string, arm: string, i: number, height: number | '' = '') => `${run},${arm},${cap(i)},${refOf(i)},,,,${height},false`;
 
 function summarize(...files: string[]) {
   const r = spawnSync(process.execPath, [TSX, join(HARNESS, 'src', 'summarize.ts'), ...files], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -78,6 +78,9 @@ describe('npm run summarize', () => {
     expect(r.stdout).toContain('hls.js 1.7.5 / 1.7.6 (differs between runs)');
     expect(r.stdout).toContain('ivs_player 1.59.0,');
     expect(r.stdout).toContain('Notes: test note');
+    // One offset per Tick, not per row: Ticks 0-9 and 100-101 give 40 ms six times, 60 ms six times.
+    // Sorted, p50 is the 6th (40), p95 the ceil(11.4) = 12th (60).
+    expect(r.stdout).toContain('Screenshot timing (t_ref - t_capture, not in the latencies): p50 40 ms, p95 60 ms');
   });
 
   test('a file with only C: the comparison table is left out, and the output says so', () => {
@@ -95,11 +98,18 @@ describe('npm run summarize', () => {
   });
 
   test('a malformed row: exit 1 naming the file and line', () => {
-    const bad = csv('bad.csv', R1, {}, [ok(R1, 'A', 0, 1000, 900, 720), `${R1},A,1800000000000,,1000,,,true`]);
+    const bad = csv('bad.csv', R1, {}, [ok(R1, 'A', 0, 1000, 900, 720), `${R1},A,1800000000000,1800000000040,,1000,,,true`]);
     const r = summarize(bad);
     expect(r.status).toBe(1);
     // 8 metadata lines + header = 9, first row line 10, the bad row line 11.
-    expect(r.stderr).toBe(`summarize: ${bad}:11: a decoded row needs t_frame and latency_ms\n`);
+    expect(r.stderr).toBe(`summarize: ${bad}:11: a decoded row needs t_ref, t_frame and latency_ms\n`);
+  });
+
+  test('a decoded row whose latency isn\'t t_ref - t_frame: exit 1 naming the line', () => {
+    const bad = csv('bad2.csv', R1, {}, [`${R1},A,1800000000000,1800000000040,1799999999000,1000,,,true`]);
+    const r = summarize(bad);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toBe(`summarize: ${bad}:10: latency_ms is not t_ref - t_frame\n`);
   });
 
   test('not a harness CSV: exit 1 naming the file', () => {

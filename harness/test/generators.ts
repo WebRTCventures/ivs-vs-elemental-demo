@@ -5,6 +5,8 @@ import { MAX_SKEW_MS, makeSample, type Sample } from '../src/sample.js';
 
 export const RUNS = { numRuns: 200 };
 export const tCapture = fc.integer({ min: 1_700_000_000_000, max: 2_000_000_000_000 });
+/** t_ref - t_capture: how late the screenshot caught the page (within MAX_REF_SKEW_MS). */
+export const refOffset = fc.integer({ min: -100, max: 1000 });
 export const inRange = fc.integer({ min: 0, max: MAX_SKEW_MS });
 export const outOfRange = fc.integer({ min: MAX_SKEW_MS + 1, max: 10 * MAX_SKEW_MS });
 export const garbage = fc.string().filter((s) => !/^[0-9]{13}$/.test(s));
@@ -24,19 +26,22 @@ export const sample: fc.Arbitrary<Sample> = fc
     runId,
     arm: fc.constantFrom('A', 'B', 'C'),
     tCapture,
+    ref: fc.option(refOffset, { freq: 5 }),
     offset: fc.oneof(inRange, outOfRange),
     kind: fc.constantFrom('payload', 'garbage', 'none'),
     junk: garbage,
     playerReportedMs: fc.option(fc.integer({ min: 0, max: 60_000 })),
     renditionHeight: height,
   })
-  .map((r) =>
-    makeSample({
+  .map((r) => {
+    const tRef = r.ref === null ? null : r.tCapture + r.ref;
+    return makeSample({
       runId: r.runId,
       arm: r.arm,
       tCapture: r.tCapture,
-      qrText: r.kind === 'payload' ? formatPayload(r.tCapture - r.offset) : r.kind === 'garbage' ? r.junk : null,
+      tRef,
+      qrText: r.kind === 'payload' ? formatPayload((tRef ?? r.tCapture) - r.offset) : r.kind === 'garbage' ? r.junk : null,
       playerReportedMs: r.playerReportedMs,
       renditionHeight: r.renditionHeight,
-    }),
-  );
+    });
+  });

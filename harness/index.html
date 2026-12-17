@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- Latency harness: one 640x360 tile per arm, nothing drawn over the video. Served by src/server.ts. -->
+<!-- Latency harness: one 640x360 tile per arm, nothing drawn over the video, and the page's reference
+     clock in the next grid cell. Served by src/server.ts. -->
 <meta charset="utf-8">
 <title>latency-demo: harness</title>
 <style>
@@ -8,6 +9,7 @@
   figure { margin: 0 }
   figcaption { height: 20px; line-height: 20px }          /* the label sits above the video */
   video { display: block; width: 640px; height: 360px; background: #000 }
+  #ref { display: block; width: 116px; height: 116px }    /* the page's clock, drawn by src/refclock.ts */
   #status { margin: 0; padding: 0 8px; min-height: 20px } /* errors go here, below the grid */
 </style>
 <div id="grid"></div>

@@ -19,6 +19,17 @@ export function renditionSwitches(samples: readonly Pick<Sample, 'tCapture' | 'r
   return switches;
 }
 
+/**
+ * t_ref - t_capture once per Tick (the rows of a Tick share both): how much later than Date.now()
+ * the screenshot caught the page. The latencies don't use it; the Docs quote it as the timing the
+ * reference clock removes.
+ */
+export function refOffsets(rows: readonly Pick<Sample, 'runId' | 'tCapture' | 'tRef'>[]): number[] {
+  const seen = new Map<string, number>();
+  for (const r of rows) if (r.tRef !== null) seen.set(`${r.runId} ${r.tCapture}`, r.tRef - r.tCapture);
+  return [...seen.values()];
+}
+
 export interface ArmSummary {
   arm: string;
   label: string;

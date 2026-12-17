@@ -5,12 +5,12 @@ import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { PNG } from 'pngjs';
 import { formatHeader, formatRows } from './csv.js';
-import { decodeTile } from './decode.js';
+import { decodeRef, decodeTile } from './decode.js';
 import { USAGE, parseMeasureArgs } from './measure-args.js';
-import { failReason, makeSample, type Sample } from './sample.js';
+import { failReason, makeSample, refTime, type Sample } from './sample.js';
 import { nextTick } from './schedule.js';
 import {
-  bundle, checkPlaywrightVersion, failer, ffmpegVersion, makeRunId, openSession, readConfig, readState, tileRects,
+  bundle, checkPlaywrightVersion, failer, ffmpegVersion, makeRunId, openSession, readConfig, readState, refRect, tileRects,
   waitForPlaying,
 } from './session.js';
 import { percentile } from './stats.js';
@@ -56,6 +56,7 @@ const { page, browser } = session;
 const arms = config.arms.map((a) => a.arm);
 const counts = new Map<string, { decoded: number; failed: number }>(arms.map((a) => [a, { decoded: 0, failed: 0 }]));
 const shotTimes: number[] = [];
+const offsets: number[] = []; // t_ref - t_capture per Tick
 let ticks = 0;
 let skipped = 0;
 let hidden = 0;
@@ -67,6 +68,7 @@ try {
   console.log(`waiting up to ${opt.startTimeoutS} s for ${arms.join(', ')} to play`);
   const state = await waitForPlaying(page, arms, opt.startTimeoutS);
   const tiles = await tileRects(page); // fixed for the whole Run
+  const ref = (await refRect(page)) ?? fail('the page has no reference clock');
   const version = (kind: 'ivs' | 'hls') => {
     const arm = config.arms.find((a) => a.player === kind);
     return state.arms.find((s) => s.arm === arm?.arm)?.version ?? 'n/a';
@@ -104,20 +106,23 @@ try {
     await sleepUntil(start + index * INTERVAL_MS);
     if (stop) break;
 
-    // One Tick: the moment, the picture, then the players' own view of it.
+    // One Tick: one picture holds the page's clock and every tile's frame at the same moment.
     const tCapture = Date.now();
     const png = PNG.sync.read(await page.screenshot({ type: 'png' }));
     shotTimes.push(Date.now() - tCapture);
+    const tRef = refTime(decodeRef(png, ref), tCapture);
+    if (tRef === null) console.log(`${new Date(tCapture).toISOString()}: no reference clock in the screenshot; every arm fails this Tick`);
+    else offsets.push(tRef - tCapture);
     const { visibility, arms: players } = await readState(page);
     const rows = tiles.map((t) => {
       const player = players.find((p) => p.arm === t.arm);
       const qrText = decodeTile(png, t.rect);
       const s = makeSample({
-        runId, arm: t.arm, tCapture, qrText,
+        runId, arm: t.arm, tCapture, tRef, qrText,
         playerReportedMs: player?.latencyMs ?? null,
         renditionHeight: player?.height ?? null,
       });
-      if (!s.decodeOk) console.log(`${new Date(tCapture).toISOString()} ${t.arm}: ${failReason(qrText, tCapture)}`);
+      if (!s.decodeOk && tRef !== null) console.log(`${new Date(tCapture).toISOString()} ${t.arm}: ${failReason(qrText, tRef)}`);
       return s;
     });
     appendFileSync(csvPath, formatRows(rows)); // appended as taken, so a crash keeps them
@@ -154,6 +159,9 @@ if (sampling) {
   for (const [arm, c] of counts) console.log(`  ${arm}: ${c.decoded} decoded, ${c.failed} failed`);
   console.log(`  skipped Ticks ${skipped}, hidden-page Ticks ${hidden}`);
   if (shotTimes.length > 0) console.log(`  screenshot time p50 ${percentile(shotTimes, 50)} ms, p95 ${percentile(shotTimes, 95)} ms`);
+  if (offsets.length > 0)
+    console.log(`  reference clock - t_capture p50 ${percentile(offsets, 50)} ms, p95 ${percentile(offsets, 95)} ms (removed from the latencies)`);
+  console.log(`  Ticks without a reference clock ${ticks - offsets.length}`);
   console.log(`  csv ${csvPath}`);
   if (exitCode === 130) console.log(`run cut short after ${ticks} s`);
 }

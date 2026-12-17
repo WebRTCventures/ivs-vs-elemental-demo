@@ -4,21 +4,29 @@
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, test } from 'vitest';
-import { decodeTile } from '../src/decode.js';
-import { makeSample } from '../src/sample.js';
+import { decodeRef, decodeTile } from '../src/decode.js';
+import { REF_SIZE } from '../src/refclock.js';
+import { makeSample, refTime } from '../src/sample.js';
 
 const fixture = (name: string) => PNG.sync.read(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 /** Where index.html puts the tiles (8 px padding, 20 px label, 12 px gap). */
 const TILE = { A: { x: 8, y: 28 }, B: { x: 660, y: 28 }, C: { x: 8, y: 420 }, D: { x: 660, y: 420 } };
 const tile = (k: keyof typeof TILE) => ({ ...TILE[k], width: 640, height: 360 });
-const sample = (qrText: string | null, tCapture: number) =>
-  makeSample({ runId: '20261218T153000Z', arm: 'A', tCapture, qrText, playerReportedMs: null, renditionHeight: null });
+const REF = { x: 660, y: 420, width: REF_SIZE, height: REF_SIZE }; // the #ref canvas with three arms
+const T_CAPTURE = 1797600660040; // 60 ms before the fixture's reference clock
+const sample = (qrText: string | null, tRef: number | null) =>
+  makeSample({ runId: '20261218T153000Z', arm: 'A', tCapture: T_CAPTURE, tRef, qrText, playerReportedMs: null, renditionHeight: null });
 
 describe('synthetic grid', () => {
   const png = fixture('synthetic-grid.png');
 
   test('the fixture has the Measure_Script viewport size', () => {
     expect([png.width, png.height]).toEqual([1320, 820]);
+  });
+
+  test('the reference clock decodes, and is accepted 60 ms after t_capture', () => {
+    expect(decodeRef(png, REF)).toBe('1797600660100');
+    expect(refTime(decodeRef(png, REF), T_CAPTURE)).toBe(1797600660100);
   });
 
   test('tile A decodes to its payload at full resolution', () => {
@@ -28,23 +36,25 @@ describe('synthetic grid', () => {
   test('tile B decodes to its payload after a 480p downscale', () => {
     const text = decodeTile(png, tile('B'));
     expect(text).toBe('1797600655410');
-    expect(sample(text, 1797600660123)).toMatchObject({ decodeOk: true, latencyMs: 4713 });
+    // latency = reference clock - frame = 1797600660100 - 1797600655410, not t_capture - frame
+    expect(sample(text, 1797600660100)).toMatchObject({ decodeOk: true, latencyMs: 4690 });
+    expect(sample(text, null)).toMatchObject({ decodeOk: false, latencyMs: null }); // no reference clock
   });
 
   test('tile C has no QR code: a Failed_Sample, kept', () => {
     const text = decodeTile(png, tile('C'));
     expect(text).toBeNull();
-    expect(sample(text, 1797600660123)).toMatchObject({ decodeOk: false, tFrame: null, latencyMs: null });
+    expect(sample(text, 1797600660100)).toMatchObject({ decodeOk: false, tFrame: null, latencyMs: null });
   });
 
   test('a QR code that isn\'t a payload is rejected as not-a-number', () => {
     const text = decodeTile(png, tile('D'));
     expect(text).toBe('hello');
-    expect(sample(text, 1797600660123)).toMatchObject({ decodeOk: false, latencyMs: null });
+    expect(sample(text, 1797600660100)).toMatchObject({ decodeOk: false, latencyMs: null });
   });
 });
 
-describe('live grid (spike 1.4)', () => {
+describe('live grid (spike 1.4, before the reference clock existed)', () => {
   const png = fixture('live-grid.png');
   // The payloads recorded in latency-harness/tasks.md, task 1.4. Their clocks read 18:22:15.640,
   // 18:22:11.873 and 18:21:52.640 UTC.

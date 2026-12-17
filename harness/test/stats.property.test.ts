@@ -55,7 +55,7 @@ describe('statistics', () => {
         const sorted = [...samples].sort((a, b) => a.tCapture - b.tCapture);
         const k = sorted.length === 0 ? 0 : cut % (sorted.length + 1);
         const asRows = (part: typeof sorted, runId: string): Sample[] =>
-          part.map((s) => ({ ...s, runId, arm: 'A', tFrame: null, latencyMs: null, playerReportedMs: null, decodeOk: false }));
+          part.map((s) => ({ ...s, runId, arm: 'A', tRef: null, tFrame: null, latencyMs: null, playerReportedMs: null, decodeOk: false }));
         const rows = [...asRows(sorted.slice(0, k), '20261218T150000Z'), ...asRows(sorted.slice(k), '20261218T160000Z')];
         const sum = renditionSwitches(sorted.slice(0, k)) + renditionSwitches(sorted.slice(k));
         if (rows.length > 0) expect(summarize(rows)[0].switches).toBe(sum);

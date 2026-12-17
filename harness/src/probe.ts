@@ -3,13 +3,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import type { ArmState } from './players.js';
-import { failReason, makeSample } from './sample.js';
+import { failReason, makeSample, refTime } from './sample.js';
 import { qrCrop } from './crop.js';
-import { decodeQr } from './decode.js';
+import { decodeQr, decodeRef } from './decode.js';
 import { percentile } from './stats.js';
 import {
   HARNESS, bundle, checkPlaywrightVersion, failer, ffmpegVersion, makeRunId, openSession, readConfig, readError, readState,
-  tileRects, waitForPlaying, type HarnessState,
+  refRect, tileRects, waitForPlaying, type HarnessState,
 } from './session.js';
 
 const START_TIMEOUT_S = 60;
@@ -59,24 +59,36 @@ try {
   state.arms.forEach(printArm);
   console.log(`visibility ${state.visibility}  harness.error ${(await readError(page)) ?? 'none'}`);
 
+  const ref = await refRect(page);
+  if (!ref) throw new Error('the page has no reference clock');
   const times: number[] = [];
-  let shot: { png: PNG; buffer: Buffer; tCapture: number } | undefined;
+  const offsets: number[] = []; // t_ref - t_capture: how late the screenshot caught the page
+  let shot: { png: PNG; buffer: Buffer; tCapture: number; tRef: number | null } | undefined;
   for (let i = 0; i < SHOTS; i++) {
     const tCapture = Date.now();
     const buffer = await page.screenshot({ type: 'png' });
     times.push(Date.now() - tCapture);
-    if (i === SHOTS - 1) shot = { png: PNG.sync.read(buffer), buffer, tCapture };
+    const png = PNG.sync.read(buffer);
+    const tRef = refTime(decodeRef(png, ref), tCapture);
+    if (tRef !== null) offsets.push(tRef - tCapture);
+    if (i === SHOTS - 1) shot = { png, buffer, tCapture, tRef };
   }
   console.log(`screenshot time over ${SHOTS}: min ${Math.min(...times)} ms, p50 ${percentile(times, 50)} ms, max ${Math.max(...times)} ms`);
+  console.log(
+    offsets.length === 0
+      ? `reference clock: not found in any of ${SHOTS} screenshots`
+      : `reference clock - t_capture over ${offsets.length} of ${SHOTS}: min ${Math.min(...offsets)} ms, p50 ${percentile(offsets, 50)} ms, max ${Math.max(...offsets)} ms`,
+  );
+  if (offsets.length < SHOTS) ok = false;
 
-  const { png, tCapture } = shot!;
+  const { png, tCapture, tRef } = shot!;
   for (const { arm, rect } of await tileRects(page)) {
     const crop = qrCrop(rect, png);
     const qrText = decodeQr(png, crop);
-    const s = makeSample({ runId, arm, tCapture, qrText, playerReportedMs: null, renditionHeight: null });
+    const s = makeSample({ runId, arm, tCapture, tRef, qrText, playerReportedMs: null, renditionHeight: null });
     const result = s.decodeOk
       ? `t_frame ${s.tFrame}  latency ${s.latencyMs} ms`
-      : `${failReason(qrText, tCapture)}${qrText === null ? '' : ` (${JSON.stringify(qrText)})`}`;
+      : `${failReason(qrText, tRef)}${qrText === null ? '' : ` (${JSON.stringify(qrText)})`}`;
     const box = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
     console.log(
       `tile ${arm} at ${box.x},${box.y} ${box.width}x${box.height}: crop ${crop.x},${crop.y} ${crop.width}x${crop.height}  ` +

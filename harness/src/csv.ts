@@ -3,7 +3,7 @@
 import { ARMS } from './arms.js';
 import type { Sample } from './sample.js';
 
-export const HEADER = ['run_id', 'arm', 't_capture', 't_frame', 'latency_ms', 'player_reported_ms', 'rendition_height', 'decode_ok'] as const;
+export const HEADER = ['run_id', 'arm', 't_capture', 't_ref', 't_frame', 'latency_ms', 'player_reported_ms', 'rendition_height', 'decode_ok'] as const;
 export type Meta = Record<string, string>; // insertion order kept
 
 const KEY_RE = /^[a-z0-9_.]+$/;
@@ -34,7 +34,7 @@ const field = (v: number | null) => (v === null ? '' : String(v));
 export function formatRows(rows: readonly Sample[]): string {
   return rows
     .map((r) =>
-      [r.runId, r.arm, r.tCapture, field(r.tFrame), field(r.latencyMs), field(r.playerReportedMs), field(r.renditionHeight), r.decodeOk].join(',') + '\n',
+      [r.runId, r.arm, r.tCapture, field(r.tRef), field(r.tFrame), field(r.latencyMs), field(r.playerReportedMs), field(r.renditionHeight), r.decodeOk].join(',') + '\n',
     )
     .join('');
 }
@@ -63,7 +63,7 @@ const ARM_IDS = new Set(ARMS.map((a) => a.arm as string));
 function parseRow(line: string, file: string, n: number): Sample {
   const f = line.split(',');
   if (f.length !== HEADER.length) throw new CsvError(file, n, `expected ${HEADER.length} fields, found ${f.length}`);
-  const [runId, arm, tCapture, tFrame, latency, reported, height, ok] = f;
+  const [runId, arm, tCapture, tRef, tFrame, latency, reported, height, ok] = f;
   if (!RUN_ID_RE.test(runId)) throw new CsvError(file, n, `bad run_id ${JSON.stringify(runId)}`);
   if (!ARM_IDS.has(arm)) throw new CsvError(file, n, `unknown arm ${JSON.stringify(arm)}`);
   const int = (name: string, v: string, optional: boolean): number | null => {
@@ -76,15 +76,17 @@ function parseRow(line: string, file: string, n: number): Sample {
     runId,
     arm,
     tCapture: int('t_capture', tCapture, false)!,
+    tRef: int('t_ref', tRef, true),
     tFrame: int('t_frame', tFrame, true),
     latencyMs: int('latency_ms', latency, true),
     playerReportedMs: int('player_reported_ms', reported, true),
     renditionHeight: int('rendition_height', height, true),
     decodeOk: ok === 'true',
   };
-  const hasTimes = sample.tFrame !== null && sample.latencyMs !== null;
+  const hasTimes = sample.tRef !== null && sample.tFrame !== null && sample.latencyMs !== null;
   const noTimes = sample.tFrame === null && sample.latencyMs === null;
-  if (sample.decodeOk && !hasTimes) throw new CsvError(file, n, 'a decoded row needs t_frame and latency_ms');
+  if (sample.decodeOk && !hasTimes) throw new CsvError(file, n, 'a decoded row needs t_ref, t_frame and latency_ms');
+  if (sample.decodeOk && sample.latencyMs !== sample.tRef! - sample.tFrame!) throw new CsvError(file, n, 'latency_ms is not t_ref - t_frame');
   if (!sample.decodeOk && !noTimes) throw new CsvError(file, n, 'a failed row must leave t_frame and latency_ms empty');
   return sample;
 }

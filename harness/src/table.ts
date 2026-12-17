@@ -1,6 +1,6 @@
 // The two markdown tables the post shows: A vs B, and C apart as the reference. Pure.
 import type { Meta } from './csv.js';
-import type { ArmSummary } from './stats.js';
+import { percentile, type ArmSummary } from './stats.js';
 
 const COLUMNS = ['Arm', 'Samples', 'p50 (s)', 'p95 (s)', 'Min (s)', 'Max (s)', 'Player p50 (s)', 'Decode failures', 'Rendition switches'];
 const VERSION_KEYS = ['ffmpeg', 'hls.js', 'ivs_player', 'chromium', 'playwright'];
@@ -26,13 +26,18 @@ function versions(metas: Meta[]): string {
   }).join(', ');
 }
 
-export function formatTables(summaries: ArmSummary[], metas: Meta[]): string {
+export function formatTables(summaries: ArmSummary[], metas: Meta[], offsets: readonly number[] = []): string {
   const notes = [...new Set(metas.map((m) => m.note).filter((n): n is string => !!n))];
+  const offsetLine =
+    offsets.length > 0
+      ? [`Screenshot timing (t_ref - t_capture, not in the latencies): p50 ${percentile(offsets, 50)} ms, p95 ${percentile(offsets, 95)} ms`]
+      : [];
   return [
     table('IVS vs Elemental, low latency', summaries.filter((s) => s.role === 'comparison'), '(no comparison arms in these files)'),
     table('Reference: Elemental default setup', summaries.filter((s) => s.role === 'reference'), '(no reference arm in these files)'),
     `Runs: ${metas.map((m) => m.run_id ?? 'unknown').join(', ')}`,
     `Versions: ${versions(metas)}`,
+    ...offsetLine,
     ...(notes.length > 0 ? [`Notes: ${notes.join('; ')}`] : []),
     '',
   ].join('\n');

@@ -138,5 +138,12 @@ export const tileRects = (page: Page): Promise<Tile[]> =>
     }),
   );
 
+/** The reference clock's canvas rect, or null if the page has none (players.json failed to load). */
+export const refRect = (page: Page): Promise<Rect | null> =>
+  page.evaluate(() => {
+    const r = document.getElementById('ref')?.getBoundingClientRect();
+    return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+  });
+
 /** Run_ID: the time in UTC as YYYYMMDDTHHMMSSZ. */
 export const makeRunId = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');

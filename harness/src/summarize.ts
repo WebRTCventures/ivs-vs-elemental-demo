@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { CsvError, parseCsv, type Meta } from './csv.js';
 import type { Sample } from './sample.js';
-import { summarize } from './stats.js';
+import { refOffsets, summarize } from './stats.js';
 import { formatTables } from './table.js';
 
 const files = process.argv.slice(2);
@@ -25,4 +25,4 @@ for (const file of files) {
     process.exit(1);
   }
 }
-process.stdout.write(formatTables(summarize(rows), metas));
+process.stdout.write(formatTables(summarize(rows), metas, refOffsets(rows)));
