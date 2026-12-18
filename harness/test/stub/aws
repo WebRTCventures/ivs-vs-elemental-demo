@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Stand-in for the AWS CLI in the config-script tests. Behavior comes from STUB_* environment
+# variables; every call's argv and AWS_PAGER are appended to $STUB_LOG (if set), one call per line.
+[[ -n ${STUB_LOG:-} ]] && printf '%s AWS_PAGER=[%s]\n' "$*" "${AWS_PAGER-unset}" >>"$STUB_LOG"
+
+fail() { echo "$1" >&2; exit "${2:-254}"; }
+nostack() { fail "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id $1 does not exist"; }
+
+[[ -n ${STUB_NOCREDS:-} ]] && fail "Unable to locate credentials. You can configure credentials by running \"aws configure\"." 253
+
+case "$1 $2" in
+  "cloudformation describe-stacks")
+    case " $* " in
+      *" --query Stacks[0].Outputs --output json "*) ;;
+      *) fail "stub aws: unexpected describe-stacks arguments: $*" ;;
+    esac
+    case " $* " in
+      *" --stack-name latency-demo-ivs "*)
+        [[ -n ${STUB_NOSTACK_IVS:-} ]] && nostack latency-demo-ivs
+        printf '[{"OutputKey":"IngestEndpoint","OutputValue":"example.global-contribute.live-video.net"},{"OutputKey":"PlaybackUrl","OutputValue":"%s"}]\n' \
+          "${STUB_IVS_URL-https://example.us-east-1.playback.live-video.net/api/video/v1/example.m3u8}" ;;
+      *" --stack-name latency-demo-elemental "*)
+        [[ -n ${STUB_NOSTACK_ELEMENTAL:-} ]] && nostack latency-demo-elemental
+        printf '[{"OutputKey":"LlPlaybackUrl","OutputValue":"%s"},{"OutputKey":"StdPlaybackUrl","OutputValue":"%s"}]\n' \
+          "${STUB_LL_URL-https://example.cloudfront.net/out/v1/latency-demo/latency-demo/ll/index.m3u8}" \
+          "${STUB_STD_URL-https://example.cloudfront.net/out/v1/latency-demo/latency-demo/std/index.m3u8}" ;;
+      *) fail "stub aws: unexpected stack: $*" ;;
+    esac ;;
+  *) fail "stub aws: unexpected call: $*" ;;
+esac

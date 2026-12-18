@@ -160,14 +160,14 @@ describe('ElementalStack', () => {
     Template.fromStack(ivs).resourceCountIs('AWS::IVS::Channel', 1);
   });
 
-  test('cache policy: only _HLS_msn and _HLS_part, no cookies or headers, honors origin TTLs', () => {
+  test('cache policy: only _HLS_msn and _HLS_part, no cookies, only the Origin header, honors origin TTLs', () => {
     template.resourceCountIs('AWS::CloudFront::CachePolicy', 1);
     const [[, policy]] = resourcesOf(json, 'AWS::CloudFront::CachePolicy');
     const cfg = policy.Properties.CachePolicyConfig;
     const params = cfg.ParametersInCacheKeyAndForwardedToOrigin;
     expect(params.QueryStringsConfig).toEqual({ QueryStringBehavior: 'whitelist', QueryStrings: ['_HLS_msn', '_HLS_part'] });
     expect(params.CookiesConfig).toEqual({ CookieBehavior: 'none' });
-    expect(params.HeadersConfig).toEqual({ HeaderBehavior: 'none' });
+    expect(params.HeadersConfig).toEqual({ HeaderBehavior: 'whitelist', Headers: ['Origin'] });
     expect(cfg.MinTTL).toBe(0);
     expect(cfg.MaxTTL).toBeGreaterThanOrEqual(1_209_600);
   });

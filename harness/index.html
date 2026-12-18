@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Latency harness: one 640x360 tile per arm, nothing drawn over the video, and the page's reference
+     clock in the next grid cell. Served by src/server.ts. -->
+<meta charset="utf-8">
+<title>latency-demo: harness</title>
+<style>
+  body { margin: 0; background: #111; color: #ddd; font: 14px monospace }
+  #grid { display: grid; grid-template-columns: 640px 640px; gap: 12px; padding: 8px; width: max-content }
+  figure { margin: 0 }
+  figcaption { height: 20px; line-height: 20px }          /* the label sits above the video */
+  video { display: block; width: 640px; height: 360px; background: #000 }
+  #ref { display: block; width: 116px; height: 116px }    /* the page's clock, drawn by src/refclock.ts */
+  #status { margin: 0; padding: 0 8px; min-height: 20px } /* errors go here, below the grid */
+</style>
+<div id="grid"></div>
+<pre id="status"></pre>
+<script src="https://player.live-video.net/1.59.0/amazon-ivs-player.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js"></script>
+<script type="module" src="/players.js"></script>
