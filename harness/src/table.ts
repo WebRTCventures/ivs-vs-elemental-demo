@@ -42,3 +42,23 @@ export function formatTables(summaries: ArmSummary[], metas: Meta[], offsets: re
     '',
   ].join('\n');
 }
+
+const RUN_COLUMNS = ['Run', 'Arm', 'Samples', 'p50 (s)', 'p95 (s)', 'Min (s)', 'Max (s)', 'Player p50 (s)', 'Decode failures', 'Rendition switches'];
+
+/**
+ * One row per Run and arm, in the order the Runs are given, so a reader can see when one Run differs
+ * from the others (a stall, a lost second). C stays in its own table, as in formatTables.
+ */
+export function formatPerRun(runs: readonly { runId: string; summaries: ArmSummary[] }[]): string {
+  const perRun = (title: string, role: ArmSummary['role'], none: string) => {
+    const rows = runs.flatMap(({ runId, summaries }) =>
+      summaries.filter((s) => s.role === role).map((s) => `| ${runId} |${row(s).slice(1)}`),
+    );
+    if (rows.length === 0) return `${none}\n`;
+    return [`### ${title}`, '', `| ${RUN_COLUMNS.join(' | ')} |`, `|${RUN_COLUMNS.map(() => '---').join('|')}|`, ...rows, ''].join('\n');
+  };
+  return [
+    perRun('Per run: IVS vs Elemental, low latency', 'comparison', '(no comparison arms in these files)'),
+    perRun('Per run: reference, Elemental default setup', 'reference', '(no reference arm in these files)'),
+  ].join('\n');
+}

@@ -120,9 +120,32 @@ describe('npm run summarize', () => {
     expect(r.stderr).toContain(`${other}:1: not a harness CSV`);
   });
 
+  test('--per-run: one row per Run and arm after the pooled tables, C in its own per-run table', () => {
+    const r = summarize('--per-run', run1, run2);
+    expect(r.status).toBe(0);
+    const [pooled, perRun] = r.stdout.split('### Per run: IVS vs Elemental, low latency');
+    expect(pooled).toContain('### IVS vs Elemental, low latency'); // pooled tables unchanged, first
+    // Run 1's A alone: the 10 latencies worked out above (p50 1.10, p95 1.50), one switch.
+    expect(perRun).toContain(`| ${R1} | A: IVS low-latency | 10 | 1.10 | 1.50 | 0.90 | 1.50 | 1.20 | 0.0% | 1 |`);
+    // Run 2's A alone: 2000 and 2100; p50 = 1st, p95 = 2nd; player 1900, 2000 -> p50 1900; no switch.
+    expect(perRun).toContain(`| ${R2} | A: IVS low-latency | 2 | 2.00 | 2.10 | 2.00 | 2.10 | 1.90 | 0.0% | 0 |`);
+    expect(perRun).toContain(`| ${R1} | B: Elemental LL-HLS | 10 | n/a |`);
+    const [comparison, reference] = perRun.split('### Per run: reference, Elemental default setup');
+    expect(comparison).not.toContain('| C:');
+    expect(reference).toContain(`| ${R1} | C: Elemental default HLS (reference) | 4 | 26.00 | 27.00 |`);
+    expect(reference).not.toContain(R2); // run 2 has no C
+  });
+
+  test('without --per-run there are no per-run tables; an unknown option is a usage error', () => {
+    expect(summarize(run1).stdout).not.toContain('Per run');
+    const r = summarize('--perrun', run1);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('unknown option --perrun');
+  });
+
   test('no files: usage, exit 2', () => {
     const r = summarize();
     expect(r.status).toBe(2);
-    expect(r.stderr).toContain('usage: npm run summarize');
+    expect(r.stderr).toContain('usage: npm run summarize -- [--per-run]');
   });
 });
