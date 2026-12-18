@@ -73,6 +73,16 @@ try {
     console.log(`IVS Web Broadcast SDK ${v ?? '? (arm ' + stageArm.arm + ' has no tile state)'}`);
   }
   console.log(`visibility ${state.visibility}  harness.error ${(await readError(page)) ?? 'none'}`);
+  console.log(`page URL has a fragment: ${new URL(page.url()).hash !== ''}`); // the token must be gone
+  if (stageArm) {
+    // The playing rule on a MediaStream source: readyState should reach 4 and currentTime move.
+    const read = () =>
+      page.$eval(`video[data-arm="${stageArm.arm}"]`, (v) => [(v as HTMLVideoElement).readyState, (v as HTMLVideoElement).currentTime]);
+    const [r1, t1] = await read();
+    await page.waitForTimeout(1000);
+    const [r2, t2] = await read();
+    console.log(`arm ${stageArm.arm} video: readyState ${r1} then ${r2}, currentTime ${t1.toFixed(2)} then ${t2.toFixed(2)} s, 1 s apart`);
+  }
 
   const ref = await refRect(page);
   if (!ref) throw new Error('the page has no reference clock');
