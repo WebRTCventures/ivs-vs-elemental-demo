@@ -19,6 +19,12 @@ export interface MeasureOptions {
   out: string;
 }
 
+/** Minutes of token validity for a Run: start wait + settle + sampling, plus 5 minutes. Pure. */
+export function tokenMinutes(startTimeoutS: number, settleS: number, durationS: number): number | null {
+  const m = Math.ceil((startTimeoutS + settleS + durationS) / 60) + 5;
+  return m <= 720 ? m : null; // null: longer than infra/scripts/stage-token.sh allows
+}
+
 export type ParsedArgs = { ok: true; options: MeasureOptions } | { ok: false; error: string };
 
 export function parseMeasureArgs(argv: string[]): ParsedArgs {

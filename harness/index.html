@@ -1,11 +1,12 @@
 <!doctype html>
-<!-- Latency harness: one 640x360 tile per arm, nothing drawn over the video, and the page's reference
-     clock in the next grid cell. Served by src/server.ts. -->
+<!-- Latency harness: one 640x360 tile per arm (2x2), nothing drawn over the video, and the page's
+     reference clock in a third column beside them. Served by src/server.ts. -->
 <meta charset="utf-8">
 <title>latency-demo: harness</title>
 <style>
   body { margin: 0; background: #111; color: #ddd; font: 14px monospace }
-  #grid { display: grid; grid-template-columns: 640px 640px; gap: 12px; padding: 8px; width: max-content }
+  #grid { display: grid; grid-template-columns: 640px 640px 116px; gap: 12px; padding: 8px 0 8px 8px; width: max-content }
+  #ref-cell { grid-column: 3; grid-row: 1 / span 2 }     /* the page's clock, beside the tiles */
   figure { margin: 0 }
   figcaption { height: 20px; line-height: 20px }          /* the label sits above the video */
   video { display: block; width: 640px; height: 360px; background: #000 }
@@ -16,4 +17,5 @@
 <pre id="status"></pre>
 <script src="https://player.live-video.net/1.59.0/amazon-ivs-player.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js"></script>
+<script src="https://web-broadcast.live-video.net/1.43.0/amazon-ivs-web-broadcast.js"></script>
 <script type="module" src="/players.js"></script>

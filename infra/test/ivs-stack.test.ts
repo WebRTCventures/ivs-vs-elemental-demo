@@ -55,8 +55,8 @@ describe('IvsStack', () => {
     });
   });
 
-  test('outputs are exactly the ingest URL and the playback URL, not exported', () => {
-    expect(Object.keys(json.Outputs)).toEqual(['IngestUrl', 'PlaybackUrl']);
+  test('outputs are exactly the ingest URL, the playback URL and the two stage ARNs, not exported', () => {
+    expect(Object.keys(json.Outputs)).toEqual(['IngestUrl', 'PlaybackUrl', 'StageArn', 'StageIngestConfigArn']);
     for (const output of Object.values<Record<string, unknown>>(json.Outputs)) {
       expect(output.Export).toBeUndefined();
     }
@@ -90,6 +90,6 @@ describe('IvsStack', () => {
   });
 
   test('logical IDs are the fixed ones the scripts look up', () => {
-    expect(Object.keys(json.Resources).sort()).toEqual(['Channel', 'StreamKey']);
+    expect(Object.keys(json.Resources).sort()).toEqual(['Channel', 'Stage', 'StageIngest', 'StreamKey']);
   });
 });

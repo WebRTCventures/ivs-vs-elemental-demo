@@ -6,10 +6,11 @@ import type { ArmState } from './players.js';
 import { failReason, makeSample, refTime } from './sample.js';
 import { qrCrop } from './crop.js';
 import { decodeQr, decodeRef } from './decode.js';
+import { tokenMinutes } from './measure-args.js';
 import { percentile } from './stats.js';
 import {
   HARNESS, bundle, checkPlaywrightVersion, failer, ffmpegVersion, makeRunId, openSession, readConfig, readError, readState,
-  refRect, tileRects, waitForPlaying, type HarnessState,
+  refRect, stageToken, tileRects, waitForPlaying, type HarnessState,
 } from './session.js';
 
 const START_TIMEOUT_S = 60;
@@ -35,13 +36,23 @@ const config = readConfig(configPath, fail);
 const ffmpeg = ffmpegVersion();
 await bundle();
 
-const session = await openSession(configPath, fail);
+// A stage arm needs a Subscribe_Token: the start wait and a minute of probing, plus 5 minutes (7).
+const stageArm = config.arms.find((a) => a.player === 'stage');
+const token = stageArm ? stageToken(tokenMinutes(START_TIMEOUT_S, 0, 60)!, fail) : undefined;
+const session = await openSession(configPath, fail, { stageToken: token });
 const { page, browser } = session;
 let ok = true;
 try {
   console.log(`run ${runId}  chromium ${browser.version()}  playwright ${playwrightVersion}  ffmpeg ${ffmpeg}`);
   const codecs = await page.evaluate((types) => types.map((t) => [t, MediaSource.isTypeSupported(t)] as const), CODECS);
   for (const [t, yes] of codecs) console.log(`isTypeSupported(${t}): ${yes}`);
+  // The stage tile plays over WebRTC, not MSE: list what this Chromium's WebRTC can decode.
+  const rtc = await page.evaluate(() =>
+    typeof RTCRtpReceiver === 'undefined'
+      ? null
+      : [...new Set((RTCRtpReceiver.getCapabilities('video')?.codecs ?? []).map((c) => c.mimeType))],
+  );
+  console.log(`RTCRtpReceiver video codecs: ${rtc === null ? 'no WebRTC' : rtc.join(' ') || 'none'}`);
 
   let state: HarnessState;
   try {
@@ -57,6 +68,10 @@ try {
       `arm ${a.arm}: playing ${a.playing}  player ${a.version}  reported latency ${a.latencyMs === null ? '?' : (a.latencyMs / 1000).toFixed(2) + ' s'}  rendition ${a.height ?? '?'}p`,
     );
   state.arms.forEach(printArm);
+  if (stageArm) {
+    const v = state.arms.find((a) => a.arm === stageArm.arm)?.version;
+    console.log(`IVS Web Broadcast SDK ${v ?? '? (arm ' + stageArm.arm + ' has no tile state)'}`);
+  }
   console.log(`visibility ${state.visibility}  harness.error ${(await readError(page)) ?? 'none'}`);
 
   const ref = await refRect(page);
