@@ -40,13 +40,10 @@ __latency_demo_stage_env() {
   url=$(AWS_PAGER= aws ivs-realtime get-stage --region "$region" --arn "$stage" \
     --query stage.endpoints.rtmps --output text 2>&1) ||
     { echo "stage-env.sh: ivs:GetStage failed for $stage (check IAM permissions): $url" >&2; return 1; }
-  # The endpoint's exact form isn't shown in the docs. Spike 13.1 (task 1.2) records it, and only the
-  # matching branch stays.
+  # GetStage returns rtmps://<host>:443/app/ (spike 13.1); the trailing slash goes, as in stream.sh.
   case $url in
     rtmps://*) ;;
-    '' | None | *[!A-Za-z0-9.-]*)
-      echo "stage-env.sh: unexpected rtmps endpoint from GetStage for $stage: $url" >&2; return 1 ;;
-    *) url="rtmps://$url:443/app" ;; # a bare host
+    *) echo "stage-env.sh: unexpected rtmps endpoint from GetStage for $stage: $url" >&2; return 1 ;;
   esac
   while :; do case $url in */) url=${url%/} ;; *) break ;; esac; done
 
@@ -54,7 +51,7 @@ __latency_demo_stage_env() {
   key=$(AWS_PAGER= aws ivs-realtime get-ingest-configuration --region "$region" --arn "$ingest" \
     --query ingestConfiguration.streamKey --output text 2>/dev/null) ||
     { echo "stage-env.sh: ivs:GetIngestConfiguration failed for $ingest (check IAM permissions)" >&2; return 1; }
-  # Same rule as stream.sh: the tee muxer treats | [ ] : as syntax. Spike 13.1 checks the real key.
+  # Same rule as stream.sh: the tee muxer treats | [ ] : as syntax. Spike 13.1 found a real key fits it.
   case $key in
     '' | None | *[!A-Za-z0-9_-]*)
       echo "stage-env.sh: the stage stream key has unexpected characters (value not shown)" >&2; return 1 ;;
