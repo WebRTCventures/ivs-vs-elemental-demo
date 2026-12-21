@@ -32,6 +32,10 @@ case " $* " in
     echo "frame:0 pts:0"; echo "lavfi.quirc.0.payload=$p"; exit 0 ;;
 esac
 printf '%s\\n' "$@" > "$STUB_ARGV"
+# Keep a copy of the filtergraph file (with --stage it's a /dev/fd/N that's gone after the call).
+for ((i = 1; i < $#; i++)); do
+  [[ \${!i} == -/filter_complex ]] && { j=$((i + 1)); cat "\${!j}" > "$STUB_GRAPH"; }
+done
 echo "Output #0, tee, to '\${@: -1}':" >&2
 echo "[tee @ 0x1] Slave '\${@: -1}': error opening: Connection refused" >&2
 exit "\${STUB_EXIT:-0}"
@@ -39,24 +43,37 @@ exit "\${STUB_EXIT:-0}"
 );
 chmodSync(join(dir, 'ffmpeg'), 0o755);
 
-const KEYS = { IVS_STREAM_KEY: 'sk_us-east-1_TopSecretIvsKey', MEDIALIVE_STREAM_NAME: 'TopSecretMlName' };
+const KEYS = {
+  IVS_STREAM_KEY: 'sk_us-east-1_TopSecretIvsKey',
+  MEDIALIVE_STREAM_NAME: 'TopSecretMlName',
+  IVS_STAGE_STREAM_KEY: 'rt_123_us-east-1_AbC_TopSecretStageKey',
+};
 const GOOD_LIVE = {
   IVS_INGEST_URL: 'rtmps://example.global-contribute.live-video.net:443/app/',
   MEDIALIVE_INPUT_URL: 'rtmp://203.0.113.10:1935/live',
-  ...KEYS,
+  IVS_STREAM_KEY: KEYS.IVS_STREAM_KEY,
+  MEDIALIVE_STREAM_NAME: KEYS.MEDIALIVE_STREAM_NAME,
+};
+const GOOD_STAGE = {
+  ...GOOD_LIVE,
+  IVS_STAGE_INGEST_URL: 'rtmps://example.global-contribute.live-video.net:443/app/',
+  IVS_STAGE_STREAM_KEY: KEYS.IVS_STAGE_STREAM_KEY,
 };
 
 interface Run {
   status: number | null;
   out: string;
   argv: string[] | null;
+  graph: string | null; // the filtergraph file FFmpeg was given
 }
 
 let n = 0;
 function run(args: string[], env: Record<string, string | undefined> = {}): Run {
-  const argvFile = join(dir, `argv-${n++}`);
+  const argvFile = join(dir, `argv-${n}`);
+  const graphFile = join(dir, `graph-${n++}`);
   const base: Record<string, string | undefined> = { ...process.env };
-  for (const k of ['IVS_INGEST_URL', 'IVS_STREAM_KEY', 'MEDIALIVE_INPUT_URL', 'MEDIALIVE_STREAM_NAME']) delete base[k];
+  for (const k of ['IVS_INGEST_URL', 'IVS_STREAM_KEY', 'MEDIALIVE_INPUT_URL', 'MEDIALIVE_STREAM_NAME', 'IVS_STAGE_INGEST_URL', 'IVS_STAGE_STREAM_KEY'])
+    delete base[k];
   const r = spawnSync('bash', [SCRIPT, ...args], {
     encoding: 'utf8',
     env: {
@@ -68,11 +85,13 @@ function run(args: string[], env: Record<string, string | undefined> = {}): Run 
       STUB_PROTOCOLS: 'rtmps rtmp file',
       STUB_PAYLOAD: 'now',
       STUB_ARGV: argvFile,
+      STUB_GRAPH: graphFile,
       ...env,
     },
   });
   const argv = existsSync(argvFile) ? readFileSync(argvFile, 'utf8').trimEnd().split('\n') : null;
-  return { status: r.status, out: r.stdout + r.stderr, argv };
+  const graph = existsSync(graphFile) ? readFileSync(graphFile, 'utf8') : null;
+  return { status: r.status, out: r.stdout + r.stderr, argv, graph };
 }
 
 const expectNoKeys = (r: Run) => {
@@ -227,5 +246,151 @@ describe('live mode', () => {
     const r = run(['live'], { ...GOOD_LIVE, STUB_EXIT: '145' });
     expect(r.status).toBe(145);
     expectNoKeys(r);
+  });
+});
+
+// --- --stage (path D) -----------------------------------------------------------------------------
+
+const FLV = 'f=flv:onfail=ignore:flvflags=no_duration_filesize';
+const MAIN_ENCODE = [
+  '-c:v', 'libx264', '-profile:v', 'main', '-preset', 'veryfast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
+  '-b:v', '6M', '-minrate', '6M', '-maxrate', '6M', '-bufsize', '6M', '-x264-params', 'nal-hrd=cbr',
+  '-g', '30', '-keyint_min', '30', '-sc_threshold', '0',
+  '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-flags', '+global_header',
+];
+const HEAD = ['-hide_banner', '-nostats', '-loglevel', 'warning', '-nostdin', '-/filter_complex'];
+const SPLIT = '[v]split[vmain][vfull];[vfull]scale=1280:720[vstage];[a]asplit[amain][astage]';
+
+describe('without --stage, the argv is exactly the one before path D', () => {
+  // Spec 4's Runs were taken with this encode: a change here would change arms A to C.
+  it('live', () => {
+    expect(run(['live'], GOOD_LIVE).argv).toEqual([
+      ...HEAD, 'filter.txt', '-map', '[v]', '-map', '[a]', ...MAIN_ENCODE, '-f', 'tee',
+      `[${FLV}]rtmps://example.global-contribute.live-video.net:443/app/sk_us-east-1_TopSecretIvsKey|[${FLV}]rtmp://203.0.113.10:1935/live/TopSecretMlName`,
+    ]);
+  });
+
+  it('local', () => {
+    const out = join(dir, 'snap.mp4');
+    expect(run(['local', out, '5']).argv).toEqual([
+      ...HEAD, 'filter.txt', '-map', '[v]', '-map', '[a]', ...MAIN_ENCODE,
+      '-t', '5', '-metadata', 'creation_time=now', '-f', 'tee', `[f=mp4:movflags=+faststart]${out}`,
+    ]);
+  });
+
+  it('ignores the stage variables', () => {
+    const r = run(['live'], { ...GOOD_LIVE, IVS_STAGE_INGEST_URL: 'not a url', IVS_STAGE_STREAM_KEY: 'bad|key' });
+    expect(r.status).toBe(0);
+    expect(r.argv).toEqual(run(['live'], GOOD_LIVE).argv);
+  });
+});
+
+describe('live --stage', () => {
+  const r = run(['live', '--stage'], GOOD_STAGE);
+  const argv = r.argv ?? [];
+  const maps = argv.flatMap((a, i) => (a === '-map' ? [i] : []));
+  const stageArgs = argv.slice(maps[2]); // from the third -map on: the stage output
+
+  it('runs one FFmpeg with two outputs: the main tee and the stage tee', () => {
+    expect(r.status).toBe(0);
+    expect(maps.map((i) => argv[i + 1])).toEqual(['[vmain]', '[amain]', '[vstage]', '[astage]']);
+    expect(argv.filter((a) => a === '-f')).toHaveLength(2);
+  });
+
+  it('the main output is the same encode and the same two destinations', () => {
+    const main = argv.slice(maps[1] + 2, maps[2]);
+    expect(main).toEqual([
+      ...MAIN_ENCODE, '-f', 'tee',
+      `[${FLV}]rtmps://example.global-contribute.live-video.net:443/app/sk_us-east-1_TopSecretIvsKey|[${FLV}]rtmp://203.0.113.10:1935/live/TopSecretMlName`,
+    ]);
+  });
+
+  it('the stage output is 720p-ready H.264 Baseline, no B-frames, no sliced threads, 2.5 Mbps CBR, 1 s IDR', () => {
+    const pair = (k: string) => stageArgs[stageArgs.indexOf(k) + 1];
+    expect(pair('-profile:v')).toBe('baseline');
+    expect(pair('-bf')).toBe('0');
+    expect(pair('-x264-params')).toBe('nal-hrd=cbr:sliced-threads=0');
+    for (const k of ['-b:v', '-minrate', '-maxrate', '-bufsize']) expect(pair(k)).toBe('2500k');
+    expect(pair('-g')).toBe('30');
+    expect(pair('-keyint_min')).toBe('30');
+    expect(pair('-sc_threshold')).toBe('0');
+    expect(pair('-profile:a')).toBe('aac_low');
+    expect(pair('-b:a')).toBe('128k');
+    expect(pair('-ar')).toBe('48000');
+  });
+
+  it('the stage tee ends in a null slave, so a stage failure never stops FFmpeg', () => {
+    expect(argv.at(-1)).toBe(
+      `[${FLV}]rtmps://example.global-contribute.live-video.net:443/app/rt_123_us-east-1_AbC_TopSecretStageKey|[f=null]/dev/null`,
+    );
+  });
+
+  it('the filtergraph is filter.txt plus the split chain', () => {
+    const filter = readFileSync(fileURLToPath(new URL('../filter.txt', import.meta.url)), 'utf8');
+    expect(argv[argv.indexOf('-/filter_complex') + 1]).toMatch(/^\/dev\/fd\/\d+$/);
+    expect(r.graph).toBe(`${filter};\n${SPLIT}\n`);
+  });
+
+  it('names all three destinations with every key redacted', () => {
+    expect(r.out).toContain(
+      'Streaming to rtmps://example.global-contribute.live-video.net:443/app/<redacted>, rtmp://203.0.113.10:1935/live/<redacted>' +
+        ' and rtmps://example.global-contribute.live-video.net:443/app/<redacted> (Ctrl-C to stop)',
+    );
+    // The stub echoed the stage tee (key included) to stderr, as FFmpeg does.
+    expect(r.out).toContain('|[f=null]/dev/null');
+    expectNoKeys(r);
+  });
+
+  it('--stage may come before or after the mode\'s other arguments', () => {
+    const out = join(dir, 'order.mp4');
+    expect(run(['local', out, '--stage', '5']).argv).toEqual(run(['local', '--stage', out, '5']).argv);
+  });
+
+  it('lists missing stage variables with the other problems', () => {
+    const bad = run(['live', '--stage'], { IVS_INGEST_URL: GOOD_LIVE.IVS_INGEST_URL, IVS_STREAM_KEY: KEYS.IVS_STREAM_KEY });
+    expect(bad.status).toBe(1);
+    for (const v of ['MEDIALIVE_INPUT_URL', 'MEDIALIVE_STREAM_NAME', 'IVS_STAGE_INGEST_URL', 'IVS_STAGE_STREAM_KEY'])
+      expect(bad.out).toContain(`${v} is not set`);
+    expect(bad.argv).toBeNull();
+  });
+
+  it('rejects a stage URL that is not rtmps or has tee syntax, and an unsafe stage key, without printing it', () => {
+    const key = 'rt_Secret|[f=flv]rtmp://evil';
+    const a = run(['live', '--stage'], { ...GOOD_STAGE, IVS_STAGE_INGEST_URL: 'rtmp://x/app', IVS_STAGE_STREAM_KEY: key });
+    expect(a.status).toBe(1);
+    expect(a.out).toContain('IVS_STAGE_INGEST_URL must start with rtmps://');
+    expect(a.out).toContain('IVS_STAGE_STREAM_KEY may only contain');
+    expect(a.out).not.toContain(key);
+    expect(a.argv).toBeNull();
+    const b = run(['live', '--stage'], { ...GOOD_STAGE, IVS_STAGE_INGEST_URL: 'rtmps://x/a|b' });
+    expect(b.out).toContain('IVS_STAGE_INGEST_URL must not contain');
+    expectNoKeys(b);
+  });
+});
+
+describe('local --stage', () => {
+  it('writes OUT and OUT-stage.mp4, each with its own -t and creation time', () => {
+    const out = join(dir, 'two.mp4');
+    const r = run(['local', '--stage', out, '5']);
+    expect(r.status).toBe(0);
+    const argv = r.argv!;
+    const tees = argv.flatMap((a, i) => (a === 'tee' ? [argv[i + 1]] : []));
+    expect(tees).toEqual([`[f=mp4:movflags=+faststart]${out}`, `[f=mp4:movflags=+faststart]${join(dir, 'two-stage.mp4')}`]);
+    expect(argv.filter((a) => a === '-t')).toHaveLength(2);
+    expect(argv.filter((a) => a === 'creation_time=now')).toHaveLength(2);
+    expect(argv[argv.indexOf('-profile:v', argv.indexOf('[vstage]')) + 1]).toBe('baseline');
+  });
+
+  it('needs no live or stage variables', () => {
+    expect(run(['local', '--stage', join(dir, 'novars.mp4'), '1']).status).toBe(0);
+  });
+});
+
+describe('--stage usage errors', () => {
+  it.each([[['check', '--stage']], [['live', '--bogus']], [['local', '--stages']]])('%j: usage, exit 2, no encode', (args) => {
+    const r = run(args, GOOD_STAGE);
+    expect(r.status).toBe(2);
+    expect(r.out).toMatch(/Usage:/);
+    expect(r.argv).toBeNull();
   });
 });
