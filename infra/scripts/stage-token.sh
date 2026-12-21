@@ -24,7 +24,7 @@ die() {
 minutes=${1:-60}
 [[ $minutes =~ ^[1-9][0-9]*$ ]] && ((minutes <= 720)) || usage
 
-aws_() { AWS_PAGER= aws --region "$region" "$@"; }
+aws_() { AWS_PAGER= aws "$@" --region "$region"; }
 
 command -v aws >/dev/null 2>&1 || die "aws CLI not found on PATH; enter the dev shell first"
 err=$(aws_ sts get-caller-identity --output text 2>&1 >/dev/null) || die "no valid AWS credentials: $err"

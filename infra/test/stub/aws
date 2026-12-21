@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stand-in for the AWS CLI in tests. Behavior comes from STUB_* environment variables; every call's
-# argv is appended to $STUB_LOG (if set), one call per line.
-[[ -n ${STUB_LOG:-} ]] && printf '%s\n' "$*" >>"$STUB_LOG"
+# argv is appended to $STUB_LOG (if set), one call per line; with STUB_LOG_PAGER set, AWS_PAGER too.
+[[ -n ${STUB_LOG:-} ]] && printf '%s%s\n' "$*" "${STUB_LOG_PAGER:+ AWS_PAGER=[${AWS_PAGER-unset}]}" >>"$STUB_LOG"
 
 fail() { echo "$1" >&2; exit "${2:-254}"; }
 
@@ -12,6 +12,13 @@ case "$1 $2" in
   "cloudformation describe-stacks")
     [[ -n ${STUB_NOSTACK:-} ]] && fail "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id latency-demo-ivs does not exist"
     case " $* " in
+      # Path D's outputs, one --query each (stage-env.sh, stage-token.sh). Before the catch-all below.
+      *"=='StageIngestConfigArn'"*)
+        [[ -n ${STUB_NOSTAGE:-} ]] && { echo None; exit 0; }
+        echo "arn:aws:ivs:us-east-1:123456789012:ingest-configuration/GhIjKl789012" ;;
+      *"=='StageArn'"*)
+        [[ -n ${STUB_NOSTAGE:-} ]] && { echo None; exit 0; }
+        echo "arn:aws:ivs:us-east-1:123456789012:stage/AbCdEf123456" ;;
       *" --stack-name latency-demo-elemental "*)
         ll=${STUB_LL_URL-https://example.cloudfront.net/out/v1/latency-demo/latency-demo/ll/index.m3u8}
         std=${STUB_STD_URL-https://example.cloudfront.net/out/v1/latency-demo/latency-demo/std/index.m3u8}
@@ -36,6 +43,15 @@ case "$1 $2" in
   "ivs get-stream-session")
     [[ -n ${STUB_NO_SESSION:-} ]] && fail "An error occurred (ResourceNotFoundException) when calling the GetStreamSession operation: stream session not found"
     cat "${STUB_SESSION:?STUB_SESSION must name a fixture}" ;;
+  "ivs-realtime get-stage")
+    [[ -n ${STUB_DENY_STAGE:-} ]] && fail "An error occurred (AccessDeniedException) when calling the GetStage operation"
+    echo "${STUB_STAGE_ENDPOINT-rtmps://a1b2c3d4e5f6.global-contribute.live-video.net:443/app/}" ;;
+  "ivs-realtime get-ingest-configuration")
+    [[ -n ${STUB_DENY_INGEST:-} ]] && fail "An error occurred (AccessDeniedException) when calling the GetIngestConfiguration operation"
+    echo "${STUB_STAGE_KEY-rt_123456789012_us-east-1_GhIjKl789012_STAGESENTINEL}" ;;
+  "ivs-realtime create-participant-token")
+    [[ -n ${STUB_DENY_TOKEN:-} ]] && fail "An error occurred (AccessDeniedException) when calling the CreateParticipantToken operation"
+    printf '%s\t%s\n' "${STUB_TOKEN-eyJhbGciOiJLTVMifQ.eyJTOKENSENTINEL.c2lnbmF0dXJl}" "2026-12-18T20:00:00+00:00" ;;
   "medialive describe-channel") echo "${STUB_STATE:-IDLE}" ;;
   "medialive start-channel" | "medialive stop-channel") echo "{}" ;;
   "medialive wait")
