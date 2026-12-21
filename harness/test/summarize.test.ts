@@ -148,4 +148,65 @@ describe('npm run summarize', () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('usage: npm run summarize -- [--per-run]');
   });
+
+  // Arm D (ivs-stage-arm). D's latencies 980 1010 950 1040 1000, sorted 950 980 1000 1010 1040: p50 is
+  // the ceil(2.5) = 3rd (1000), p95 the ceil(4.75) = 5th (1040). One more D row failed: 1 of 6 = 16.7 %.
+  // No player estimate (the stage tile has none), all 720p: no switch.
+  const D_LAT = [980, 1010, 950, 1040, 1000];
+  const R3 = '20261221T230218Z';
+  const dRows = (run: string) => [...D_LAT.map((l, i) => ok(run, 'D', i, l, '', 720)), failed(run, 'D', 5, 720)];
+  const D_ROW = '| D: IVS real-time stage | 6 | 1.00 | 1.04 | 0.95 | 1.04 | n/a | 16.7% | 0 |';
+  const REALTIME = '### IVS real-time stage (no Elemental counterpart)';
+  const NOTE = 'Measurement error for D: up to +33 ms (a source frame stays on screen) and -11 ms (one display refresh at 90 Hz); see ivs-stage.md';
+
+  test('four arms: A and B compared, C the reference, D in its own table with the error note under it', () => {
+    const four = csv('four.csv', R3, { ivs_web_broadcast: '1.43.0' }, [
+      ...A_LAT.map((l, i) => ok(R3, 'A', i, l, 800 + i * 100, i < 2 ? 720 : 1080)),
+      ok(R3, 'B', 0, 5000, 4000, 1080),
+      ok(R3, 'C', 0, 25_000, 18_000, 720),
+      ...dRows(R3),
+    ]);
+    const r = summarize(four);
+    expect(r.status).toBe(0);
+    const [comparison, rest] = r.stdout.split('### Reference: Elemental default setup');
+    const [reference, realtime] = rest.split(REALTIME);
+    expect(comparison).toContain('| A: IVS low-latency | 10 | 1.10 | 1.50 |');
+    expect(comparison).toContain('| B: Elemental LL-HLS | 1 | 5.00 |');
+    expect(comparison).not.toContain('| D:');
+    expect(reference).toContain('| C: Elemental default HLS (reference) | 1 | 25.00 |');
+    expect(reference).not.toContain('| D:');
+    expect(rowOf(realtime, 'D: IVS real-time stage')).toBe(D_ROW);
+    expect(realtime).not.toMatch(/\| [ABC]:/);
+    expect(realtime).toContain(`${D_ROW}\n\n${NOTE}\n\nRuns: ${R3}`);
+    expect(r.stdout).toContain('Versions: ffmpeg 9.0.2, hls.js 1.7.5, ivs_player 1.59.0, ivs_web_broadcast 1.43.0, chromium');
+  });
+
+  test('only D: the two "none" lines, then the D table', () => {
+    const r = summarize(csv('donly.csv', R3, { ivs_web_broadcast: '1.43.0' }, dRows(R3)));
+    expect(r.status).toBe(0);
+    expect(r.stdout.startsWith(`(no comparison arms in these files)\n\n(no reference arm in these files)\n\n${REALTIME}\n`)).toBe(true);
+    expect(rowOf(r.stdout, 'D: IVS real-time stage')).toBe(D_ROW);
+    expect(r.stdout).toContain(NOTE);
+  });
+
+  test('--per-run with D: a third per-run table, one row per Run', () => {
+    const R4 = '20261221T234500Z';
+    const a = csv('d1.csv', R3, { ivs_web_broadcast: '1.43.0' }, [ok(R3, 'A', 0, 2000, 1900, 1080), ...dRows(R3)]);
+    const b = csv('d2.csv', R4, { ivs_web_broadcast: '1.43.0' }, [ok(R4, 'A', 0, 2100, 2000, 1080), ok(R4, 'D', 0, 1200, '', 720)]);
+    const r = summarize('--per-run', a, b);
+    expect(r.status).toBe(0);
+    const perRunD = r.stdout.split('### Per run: IVS real-time stage')[1];
+    expect(perRunD).toContain(`| ${R3} | D: IVS real-time stage | 6 | 1.00 | 1.04 | 0.95 | 1.04 | n/a | 16.7% | 0 |`);
+    expect(perRunD).toContain(`| ${R4} | D: IVS real-time stage | 1 | 1.20 | 1.20 | 1.20 | 1.20 | n/a | 0.0% | 0 |`);
+    expect(perRunD).not.toContain('| A:');
+  });
+
+  test('three arms: no real-time table, no note, no ivs_web_broadcast, per-run unchanged', () => {
+    const r = summarize('--per-run', run1, run2);
+    expect(r.stdout).not.toContain('real-time');
+    expect(r.stdout).not.toContain('Measurement error for D');
+    expect(r.stdout).not.toContain('ivs_web_broadcast');
+    // The output ends with the per-run reference table, as in spec 4.
+    expect(r.stdout.trimEnd().split('\n').at(-1)).toMatch(new RegExp(`^\\| ${R1} \\| C: Elemental default HLS \\(reference\\) \\|`));
+  });
 });

@@ -32,13 +32,13 @@ function config(env: Record<string, string> = {}) {
 const players = () => JSON.parse(readFileSync(join(dir, 'players.json'), 'utf8'));
 
 describe('npm run config', () => {
-  test('both stacks: arms A, B and C in order, with the stub URLs and the hls.js configs', () => {
+  test('both stacks: arms A to D in order, with the stub URLs, the hls.js configs and the stage', () => {
     const r = config({ STUB_IVS_URL: 'https://ivs.example/a.m3u8', STUB_LL_URL: 'https://cf.example/ll.m3u8', STUB_STD_URL: 'https://cf.example/std.m3u8' });
     expect(r.status).toBe(0);
     const p = players();
     expect(p.region).toBe('us-east-1');
-    expect(p.arms.map((a: { arm: string }) => a.arm)).toEqual(['A', 'B', 'C']);
-    expect(p.arms.map((a: { url: string }) => a.url)).toEqual(['https://ivs.example/a.m3u8', 'https://cf.example/ll.m3u8', 'https://cf.example/std.m3u8']);
+    expect(p.arms.map((a: { arm: string }) => a.arm)).toEqual(['A', 'B', 'C', 'D']);
+    expect(p.arms.slice(0, 3).map((a: { url: string }) => a.url)).toEqual(['https://ivs.example/a.m3u8', 'https://cf.example/ll.m3u8', 'https://cf.example/std.m3u8']);
     expect(p.arms[0]).toMatchObject({ player: 'ivs', role: 'comparison' });
     expect(p.arms[0].hlsConfig).toBeUndefined();
     expect(p.arms[1]).toMatchObject({ player: 'hls', role: 'comparison', hlsConfig: { lowLatencyMode: true } });
@@ -46,11 +46,33 @@ describe('npm run config', () => {
     expect(r.stdout).toContain('wrote players.json');
   });
 
+  test('arm D: the stage ARN and the publisher userId, no URL and no token anywhere', () => {
+    const r = config();
+    expect(r.status).toBe(0);
+    const d = players().arms[3];
+    expect(d).toEqual({
+      arm: 'D', label: 'D: IVS real-time stage', role: 'realtime', player: 'stage',
+      stageArn: 'arn:aws:ivs:us-east-1:123456789012:stage/AbCdEf123456',
+      // The ingest configuration's UserId in infra/lib/ivs-stack.ts; infra/test/ivs-stack.test.ts checks it there.
+      publisherUserId: 'latency-demo-source',
+    });
+    expect(readFileSync(join(dir, 'players.json'), 'utf8')).not.toMatch(/token/i);
+    expect(r.stdout).toContain('D: IVS real-time stage: arn:aws:ivs:us-east-1:123456789012:stage/AbCdEf123456');
+  });
+
+  test('an IVS stack from before path D: arms A to C, and a missing line for D', () => {
+    const r = config({ STUB_NOSTAGE: '1' });
+    expect(r.status).toBe(0);
+    expect(players().arms.map((a: { arm: string }) => a.arm)).toEqual(['A', 'B', 'C']);
+    expect(r.stdout).toContain('missing: D (stack latency-demo-ivs has no StageArn output)');
+  });
+
   test('IVS stack missing: arms B and C, and a missing line for A', () => {
     const r = config({ STUB_NOSTACK_IVS: '1' });
     expect(r.status).toBe(0);
     expect(players().arms.map((a: { arm: string }) => a.arm)).toEqual(['B', 'C']);
     expect(r.stdout).toContain('missing: A (stack latency-demo-ivs not deployed)');
+    expect(r.stdout).toContain('missing: D (stack latency-demo-ivs not deployed)');
   });
 
   test('both stacks missing: exit 1, the existing players.json unchanged', () => {
