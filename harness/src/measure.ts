@@ -158,7 +158,7 @@ try {
 } catch (e) {
   const err = e as Error & { code?: number };
   const gone = session.gone();
-  console.error(`measure: ${gone ? `stopped: ${gone}` : err.message}`);
+  console.error(`measure: ${gone ? `stopped: ${gone}` : session.redact(err.message)}`); // may hold harness.error
   exitCode = err.code === 130 ? 130 : 1;
 } finally {
   await session.close();

@@ -60,7 +60,7 @@ try {
   } catch (e) {
     if (session.gone()) throw e;
     ok = false;
-    console.log(`start: ${(e as Error).message}`);
+    console.log(`start: ${session.redact((e as Error).message)}`);
     state = await readState(page);
   }
   const printArm = (a: ArmState) =>
@@ -72,7 +72,7 @@ try {
     const v = state.arms.find((a) => a.arm === stageArm.arm)?.version;
     console.log(`IVS Web Broadcast SDK ${v ?? '? (arm ' + stageArm.arm + ' has no tile state)'}`);
   }
-  console.log(`visibility ${state.visibility}  harness.error ${(await readError(page)) ?? 'none'}`);
+  console.log(`visibility ${state.visibility}  harness.error ${session.redact((await readError(page)) ?? 'none')}`);
   console.log(`page URL has a fragment: ${new URL(page.url()).hash !== ''}`); // the token must be gone
   if (stageArm) {
     // The playing rule on a MediaStream source: readyState should reach 4 and currentTime move.
@@ -159,7 +159,7 @@ try {
 } catch (e) {
   ok = false;
   const gone = session.gone();
-  console.error(`probe: ${gone ? `stopped: ${gone}` : (e as Error).message}`);
+  console.error(`probe: ${gone ? `stopped: ${gone}` : session.redact((e as Error).message)}`);
 } finally {
   await session.close();
 }

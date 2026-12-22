@@ -90,7 +90,15 @@ export interface Session {
   page: Page;
   /** Why the page went away, if it did, so errors say that instead of Playwright's "Target closed". */
   gone(): string | null;
+  /** Replaces the stage token in text taken from the page (errors, messages) before it's printed. */
+  redact(text: string): string;
   close(): Promise<void>;
+}
+
+/** Pure: replaces every copy of the token, raw or URL-encoded, with <redacted>. No token: unchanged. */
+export function redactor(token?: string): (text: string) => string {
+  if (!token) return (text) => text;
+  return (text) => text.replaceAll(token, '<redacted>').replaceAll(encodeURIComponent(token), '<redacted>');
 }
 
 /**
@@ -118,7 +126,7 @@ export async function openSession(
   page.on('crash', () => (gone ??= 'the page crashed'));
   page.on('close', () => (gone ??= 'the browser window was closed'));
   const token = opts.stageToken;
-  const redact = (text: string) => (token ? text.replaceAll(token, '<redacted>').replaceAll(encodeURIComponent(token), '<redacted>') : text);
+  const redact = redactor(token);
   page.on('console', (m) => m.type() === 'error' && console.log(`page console error: ${redact(m.text())}`));
   // The URL isn't in the message: it holds the token.
   await page.goto(token ? `${server.url}#stage-token=${encodeURIComponent(token)}` : server.url).catch(async (e: Error) => {
@@ -130,6 +138,7 @@ export async function openSession(
     browser,
     page,
     gone: () => gone,
+    redact,
     close: async () => {
       await browser.close().catch(() => {});
       await server.close();
