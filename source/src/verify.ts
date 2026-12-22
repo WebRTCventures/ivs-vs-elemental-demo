@@ -1,7 +1,8 @@
 // Verifies a local recording of the test source: encode settings, clean decode, and for sampled
 // frames a QR code that decodes to plausible epoch ms, matches the clock text, increases, and
 // advances by about one frame interval per frame. encode 'stage' checks the 720p file that
-// `stream.sh local --stage` writes for path D instead.
+// `stream.sh local --stage` writes for path D instead, and 'uhd' the 2160p file from
+// `stream.sh local --uhd` (path E).
 
 import jsQRModule from 'jsqr';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,7 @@ import { parsePayload } from './payload.js';
 
 export interface VerifyOptions {
   recording: string;
-  encode?: 'main' | 'stage'; // which of stream.sh's encodes the file holds (default main)
+  encode?: 'main' | 'stage' | 'uhd'; // which of stream.sh's encodes the file holds (default main)
   runLength?: number; // consecutive frames per run (start, middle, end)
   pairTolMs?: number; // allowed deviation of one frame-to-frame step from 33.3 ms
   meanTolMs?: number; // allowed deviation of the mean step from 33.3 ms
@@ -57,6 +58,8 @@ export function sampleRanges(frameCount: number, runLength: number): [number, nu
 export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
   const { recording, encode = 'main', runLength = 30, pairTolMs = 10, meanTolMs = 2, clockTolMs = 5, skewSlackMs = 5000 } = o;
   const stage = encode === 'stage';
+  const uhd = encode === 'uhd';
+  const scaled = stage || uhd; // not 1080p: scale back to 1080p for the QR crop, skip the clock text
   const failures: Failure[] = [];
   const fail = (check: string, detail: string, frame?: number) => failures.push({ frame, check, detail });
 
@@ -72,12 +75,16 @@ export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
     // "Constrained Baseline".
     const want = stage
       ? { codec_name: 'h264', width: 1280, height: 720, pix_fmt: 'yuv420p', r_frame_rate: `${FRAME.fps}/1`, has_b_frames: 0 }
-      : { codec_name: 'h264', profile: 'Main', width: FRAME.width, height: FRAME.height, pix_fmt: 'yuv420p', r_frame_rate: `${FRAME.fps}/1` };
+      : uhd
+        ? { codec_name: 'h264', profile: 'Main', width: 3840, height: 2160, pix_fmt: 'yuv420p', r_frame_rate: `${FRAME.fps}/1` }
+        : { codec_name: 'h264', profile: 'Main', width: FRAME.width, height: FRAME.height, pix_fmt: 'yuv420p', r_frame_rate: `${FRAME.fps}/1` };
     for (const [k, val] of Object.entries(want)) {
       if (v[k as keyof typeof v] !== val) fail('video', `${k} is ${v[k as keyof typeof v]}, expected ${val}`);
     }
     if (stage && v.profile !== 'Baseline' && v.profile !== 'Constrained Baseline')
       fail('video', `profile is ${v.profile}, expected Baseline or Constrained Baseline`);
+    // 2160p30 needs H.264 level 5.1; anything above it is more than stream.sh asks for.
+    if (uhd && !(typeof v.level === 'number' && v.level > 0 && v.level <= 51)) fail('video', `level is ${v.level}, expected 5.1 or lower`);
   }
   if (a) {
     const want = { codec_name: 'aac', profile: 'LC', sample_rate: '48000', channels: 2 };
@@ -99,15 +106,15 @@ export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
   const decode = await decodeClean(recording);
   if (!decode.ok) fail('decode', decode.stderr || 'ffmpeg reported a decode error');
 
-  // 4. Sampled frames: QR crop in RGBA, clock band in gray. A stage file is scaled back to 1080p
+  // 4. Sampled frames: QR crop in RGBA, clock band in gray. A stage or uhd file is scaled back to 1080p
   // first, so the same crop works. Its clock text isn't read: the glyph templates are pixel-exact at
   // 1080p only, and the QR code carries the timestamp anyway.
   const ranges = sampleRanges(frameCount, runLength);
   const frameNumbers = ranges.flatMap(([s, e]) => Array.from({ length: e - s }, (_, i) => s + i));
-  const qrFrames = await extractFrames(recording, ranges, QR_CROP, 'rgba', stage ? { scaleTo: FRAME } : {});
+  const qrFrames = await extractFrames(recording, ranges, QR_CROP, 'rgba', scaled ? { scaleTo: FRAME } : {});
   let templates: ReturnType<typeof buildTemplates> | null = null;
   let clockFrames: Buffer[] | null = null;
-  if (!stage) {
+  if (!scaled) {
     templates = buildTemplates(await renderClockTemplates(FILTER_TXT));
     const { x0, x1, y0, y1 } = templates.band;
     clockFrames = await extractFrames(recording, ranges, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, 'gray');

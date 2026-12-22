@@ -37,10 +37,19 @@ else
 fi
 [[ $1 == start ]] && echo "Now start (or restart) ./source/stream.sh live: it doesn't reconnect on its own."
 
+# Path E's 2160p HEVC rung (cdk deploy -c uhdRung=true) is the demo's most expensive part: say so.
+uhd=$(aws_ medialive describe-channel --channel-id "$id" \
+  --query "length(EncoderSettings.VideoDescriptions[?Name=='2160p'])" --output text 2>/dev/null) || uhd=0
+if [[ $uhd == 1 && $1 == start ]]; then
+  echo "Warning: the channel has the 2160p HEVC rung (uhdRung=true): about \$8.64/h while it runs." >&2
+  echo "Redeploy without -c uhdRung=true when the format-ceiling check is done." >&2
+fi
+
 if [[ $1 == start ]]; then
   aws_ cloudformation describe-stacks --stack-name "$stack" --output text \
     --query "Stacks[0].Outputs[?starts_with(OutputKey, 'Ll') || starts_with(OutputKey, 'Std')].[OutputKey,OutputValue]"
 else
-  echo "A stopped channel still costs about \$0.01/h per input and per output (4 here) until you run:"
+  [[ $uhd == 1 ]] && n=5 || n=4
+  echo "A stopped channel still costs about \$0.01/h per input and per output ($n here) until you run:"
   echo "  cd infra && npx cdk destroy $stack"
 fi

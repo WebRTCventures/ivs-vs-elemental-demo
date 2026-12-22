@@ -40,7 +40,17 @@ case "$1 $2" in
   "ivs get-stream-key")
     [[ -n ${STUB_DENY_KEY:-} ]] && fail "An error occurred (AccessDeniedException) when calling the GetStreamKey operation"
     echo "${STUB_KEY-sk_us-east-1_SENTINELsecret123}" ;;
+  "ivs get-stream")
+    # Path E preflight: the channel must not be live.
+    [[ -n ${STUB_IVS_LIVE:-} ]] && { echo '{"stream":{"state":"LIVE"}}'; exit 0; }
+    fail "An error occurred (ChannelNotBroadcasting) when calling the GetStream operation: Channel is not broadcasting" ;;
+  "ivs list-stream-sessions")
+    cat "${STUB_SESSIONS:?STUB_SESSIONS must name a fixture}" ;;
   "ivs get-stream-session")
+    if [[ " $* " == *" --stream-id "* ]]; then # path E: one file per session in STUB_SESSION_DIR
+      sid=$(sed -n 's/.* --stream-id \([^ ]*\).*/\1/p' <<<"$*")
+      cat "${STUB_SESSION_DIR:?STUB_SESSION_DIR must name a directory}/$sid.json"; exit
+    fi
     [[ -n ${STUB_NO_SESSION:-} ]] && fail "An error occurred (ResourceNotFoundException) when calling the GetStreamSession operation: stream session not found"
     cat "${STUB_SESSION:?STUB_SESSION must name a fixture}" ;;
   "ivs-realtime get-stage")
@@ -52,7 +62,12 @@ case "$1 $2" in
   "ivs-realtime create-participant-token")
     [[ -n ${STUB_DENY_TOKEN:-} ]] && fail "An error occurred (AccessDeniedException) when calling the CreateParticipantToken operation"
     printf '%s\t%s\n' "${STUB_TOKEN-eyJhbGciOiJLTVMifQ.eyJTOKENSENTINEL.c2lnbmF0dXJl}" "2026-12-18T20:00:00+00:00" ;;
-  "medialive describe-channel") echo "${STUB_STATE:-IDLE}" ;;
+  "medialive describe-channel")
+    case " $* " in
+      *" --output json "*) cat "${STUB_CHANNEL:?STUB_CHANNEL must name a fixture}" ;; # path E preflight
+      *VideoDescriptions*) echo "${STUB_UHD:-0}" ;; # channel.sh: is the 2160p rung there?
+      *) echo "${STUB_STATE:-IDLE}" ;;
+    esac ;;
   "medialive start-channel" | "medialive stop-channel") echo "{}" ;;
   "medialive wait")
     [[ -n ${STUB_WAIT_FAIL:-} ]] && fail "Waiter ChannelRunning failed: Max attempts exceeded" 255

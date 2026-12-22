@@ -4,8 +4,8 @@
 #
 # Usage:
 #   stream.sh check                    check that this FFmpeg can draw the clock and the QR code
-#   stream.sh local [--stage] [OUT.mp4] [SECS]   record SECS seconds (default 30) to an MP4 for offline checks
-#   stream.sh live [--stage]                     send to IVS (RTMPS) and MediaLive (RTMP) at the same time
+#   stream.sh local [--stage|--uhd] [OUT.mp4] [SECS]   record SECS seconds (default 30) to an MP4 for offline checks
+#   stream.sh live [--stage|--uhd]                     send to IVS (RTMPS) and MediaLive (RTMP) at the same time
 #
 # Live mode reads IVS_INGEST_URL, IVS_STREAM_KEY, MEDIALIVE_INPUT_URL and MEDIALIVE_STREAM_NAME from
 # the environment. Keys are never printed.
@@ -13,6 +13,11 @@
 # --stage adds a second, 720p encode of the same frames for the IVS real-time stage (path D). Live
 # mode then also reads IVS_STAGE_INGEST_URL and IVS_STAGE_STREAM_KEY (infra/scripts/stage-env.sh).
 # Local mode writes it next to OUT, as <OUT without .mp4>-stage.mp4.
+#
+# --uhd is for the format-ceiling check (path E, infra/scripts/ceiling-check.sh), not for latency
+# runs: the same frames scaled to 3840x2160 and sent, in place of the 1080p encode, to the same two
+# destinations. 8 Mbps keeps it under IVS's 8.5 Mbps limit, so resolution is the only IVS limit it
+# breaks. UHD_PRESET overrides its x264 preset (default veryfast) until the real-time spike settles it.
 #
 # filter.txt (FFmpeg can't parse comments in a filtergraph file, so they live here):
 #   testsrc2   1920x1080 @ 30 fps test pattern
@@ -47,6 +52,16 @@ STAGE_ENCODE=(
   -flags +global_header
 )
 
+# --uhd: the same frames at 2160p for the format-ceiling check (path E). Level 5.1: 2160p30 has more
+# macroblocks per frame than level 5 allows. 8 Mbps: under IVS's 8.5 Mbps and MediaLive's 10 Mbps tier.
+UHD_ENCODE=(
+  -c:v libx264 -profile:v main -level:v 5.1 -preset "${UHD_PRESET:-veryfast}" -tune zerolatency -pix_fmt yuv420p
+  -b:v 8M -minrate 8M -maxrate 8M -bufsize 8M -x264-params nal-hrd=cbr  # CBR, bufsize <= bitrate
+  -g 30 -keyint_min 30 -sc_threshold 0                                  # 1 s GOP, no scene-cut keys
+  -c:a aac -profile:a aac_low -b:a 128k -ar 48000 -ac 2                 # AAC-LC stereo 48 kHz
+  -flags +global_header
+)
+
 LIVE_VARS=(IVS_INGEST_URL IVS_STREAM_KEY MEDIALIVE_INPUT_URL MEDIALIVE_STREAM_NAME)
 STAGE_VARS=(IVS_STAGE_INGEST_URL IVS_STAGE_STREAM_KEY)
 
@@ -54,10 +69,11 @@ usage() {
   cat >&2 <<'EOF'
 Usage:
   stream.sh check                              check that this FFmpeg can draw the clock and the QR code
-  stream.sh local [--stage] [OUT.mp4] [SECS]   record SECS seconds (default 30) to an MP4
-  stream.sh live [--stage]                     send to IVS and MediaLive (needs the four env vars)
+  stream.sh local [--stage|--uhd] [OUT.mp4] [SECS]   record SECS seconds (default 30) to an MP4
+  stream.sh live [--stage|--uhd]                     send to IVS and MediaLive (needs the four env vars)
   --stage  also encode 720p for the IVS real-time stage (live: needs IVS_STAGE_INGEST_URL and
            IVS_STAGE_STREAM_KEY; local: writes <OUT>-stage.mp4 next to OUT)
+  --uhd    send 2160p at 8 Mbps instead of 1080p, for the format-ceiling check (not for latency runs)
 EOF
   exit 2
 }
@@ -148,6 +164,13 @@ stage_graph() {
   printf ';\n[v]split[vmain][vfull];[vfull]scale=1280:720[vstage];[a]asplit[amain][astage]\n'
 }
 
+# filter.txt, scaled 2x for --uhd. Nearest-neighbor keeps the QR modules and the clock sharp, and is
+# cheap; scaling back down by 2 gives the 1080p frame again, so the 1080p verifier crop still works.
+uhd_graph() {
+  cat filter.txt
+  printf ';\n[v]scale=3840:2160:flags=neighbor[vuhd]\n'
+}
+
 # run_ffmpeg GRAPH_FILE ARGS...
 # Runs FFmpeg on the filtergraph in GRAPH_FILE. ARGS is everything after it: the maps, encodes and
 # tee outputs. Exits 0 when stopped with Ctrl-C/SIGTERM, otherwise with FFmpeg's status (non-zero
@@ -172,10 +195,10 @@ run_ffmpeg() {
   exit "$rc"
 }
 
-# local_mode STAGE [OUT.mp4] [SECS]   (STAGE: 1 with --stage, else 0)
+# local_mode STAGE UHD [OUT.mp4] [SECS]   (STAGE: 1 with --stage, UHD: 1 with --uhd, else 0)
 local_mode() {
-  local stage=$1 mp4="f=mp4:movflags=+faststart"
-  shift
+  local stage=$1 uhd=$2 mp4="f=mp4:movflags=+faststart"
+  shift 2
   local out=${1:-../recordings/local-$(date -u +%Y%m%dT%H%M%SZ).mp4} secs=${2:-30}
   [[ $secs =~ ^[1-9][0-9]*$ ]] || { echo "stream.sh: SECS must be a positive integer" >&2; usage; }
   # A relative OUT given by the user is relative to where they ran the script.
@@ -191,15 +214,18 @@ local_mode() {
     run_ffmpeg <(stage_graph) \
       -map '[vmain]' -map '[amain]' "${ENCODE[@]}" "${per_output[@]}" -f tee "[$mp4]$out" \
       -map '[vstage]' -map '[astage]' "${STAGE_ENCODE[@]}" "${per_output[@]}" -f tee "[$mp4]$stage_out"
+  elif ((uhd)); then
+    echo "Recording ${secs}s of 2160p to $out"
+    run_ffmpeg <(uhd_graph) -map '[vuhd]' -map '[a]' "${UHD_ENCODE[@]}" "${per_output[@]}" -f tee "[$mp4]$out"
   else
     echo "Recording ${secs}s to $out"
     run_ffmpeg filter.txt -map '[v]' -map '[a]' "${ENCODE[@]}" "${per_output[@]}" -f tee "[$mp4]$out"
   fi
 }
 
-# live_mode STAGE   (STAGE: 1 with --stage, else 0)
+# live_mode STAGE UHD   (STAGE: 1 with --stage, UHD: 1 with --uhd, else 0)
 live_mode() {
-  local stage=$1 bad=() name ivs_url ml_url stage_url vars=("${LIVE_VARS[@]}") urls=(IVS_INGEST_URL MEDIALIVE_INPUT_URL)
+  local stage=$1 uhd=$2 bad=() name ivs_url ml_url stage_url vars=("${LIVE_VARS[@]}") urls=(IVS_INGEST_URL MEDIALIVE_INPUT_URL)
   local keys=(IVS_STREAM_KEY MEDIALIVE_STREAM_NAME)
   ((stage)) && vars+=("${STAGE_VARS[@]}") urls+=(IVS_STAGE_INGEST_URL) keys+=(IVS_STAGE_STREAM_KEY)
   for name in "${vars[@]}"; do
@@ -243,25 +269,31 @@ live_mode() {
     run_ffmpeg <(stage_graph) \
       -map '[vmain]' -map '[amain]' "${ENCODE[@]}" -f tee "$main" \
       -map '[vstage]' -map '[astage]' "${STAGE_ENCODE[@]}" -f tee "[$flv]$stage_url/$IVS_STAGE_STREAM_KEY|[f=null]/dev/null"
+  elif ((uhd)); then
+    echo "Streaming 2160p to $ivs_url/<redacted> and $ml_url/<redacted> (Ctrl-C to stop)"
+    run_ffmpeg <(uhd_graph) -map '[vuhd]' -map '[a]' "${UHD_ENCODE[@]}" -f tee "$main"
   else
     echo "Streaming to $ivs_url/<redacted> and $ml_url/<redacted> (Ctrl-C to stop)"
     run_ffmpeg filter.txt -map '[v]' -map '[a]' "${ENCODE[@]}" -f tee "$main"
   fi
 }
 
-# --stage may come anywhere after the mode; any other --option is a usage error.
-mode=${1:-} stage=0 args=()
+# --stage or --uhd may come anywhere after the mode; any other --option is a usage error.
+mode=${1:-} stage=0 uhd=0 args=()
 for arg in "${@:2}"; do
   case $arg in
     --stage) stage=1 ;;
+    --uhd) uhd=1 ;;
     --*) usage ;;
     *) args+=("$arg") ;;
   esac
 done
 
+((stage && uhd)) && usage # the 2160p check runs on its own
+
 case $mode in
-  check) ((stage)) && usage; capability_check ;;
-  local) capability_check && local_mode "$stage" "${args[@]}" ;;
-  live) capability_check && live_mode "$stage" ;;
+  check) ((stage || uhd)) && usage; capability_check ;;
+  local) capability_check && local_mode "$stage" "$uhd" "${args[@]}" ;;
+  live) capability_check && live_mode "$stage" "$uhd" ;;
   *) usage ;;
 esac
