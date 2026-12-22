@@ -1,6 +1,7 @@
 // fast-check generators shared by the property tests (design, "Correctness Properties").
 import fc from 'fast-check';
 import { formatPayload } from '../../source/src/payload.js';
+import { ARMS } from '../src/arms.js';
 import { MAX_SKEW_MS, makeSample, type Sample } from '../src/sample.js';
 
 export const RUNS = { numRuns: 200 };
@@ -15,16 +16,17 @@ export const latencies = fc.array(fc.integer({ min: -1000, max: 600_000 }), { mi
 export const runId = fc
   .date({ min: new Date('2026-01-01T00:00:00Z'), max: new Date('2030-12-31T23:59:59Z'), noInvalidDate: true })
   .map((d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z'));
-export const meta = fc.dictionary(
-  fc.stringMatching(/^[a-z0-9_.]{1,12}$/),
-  fc.string().filter((s) => !/[\r\n]/.test(s)),
-);
+const metaValue = fc.string().filter((s) => !/[\r\n]/.test(s));
+/** CSV metadata; sometimes with ivs_web_broadcast, as a Run with arm D writes. */
+export const meta = fc
+  .tuple(fc.dictionary(fc.stringMatching(/^[a-z0-9_.]{1,12}$/), metaValue), fc.option(metaValue))
+  .map(([m, broadcast]) => (broadcast === null ? m : { ...m, ivs_web_broadcast: broadcast }));
 
 /** A Sample built through makeSample, so only valid rows are generated (decoded or failed). */
-export const sample: fc.Arbitrary<Sample> = fc
+export const sampleOf = (arms: readonly string[]): fc.Arbitrary<Sample> => fc
   .record({
     runId,
-    arm: fc.constantFrom('A', 'B', 'C'),
+    arm: fc.constantFrom(...arms),
     tCapture,
     ref: fc.option(refOffset, { freq: 5 }),
     offset: fc.oneof(inRange, outOfRange),
@@ -41,7 +43,11 @@ export const sample: fc.Arbitrary<Sample> = fc
       tCapture: r.tCapture,
       tRef,
       qrText: r.kind === 'payload' ? formatPayload((tRef ?? r.tCapture) - r.offset) : r.kind === 'garbage' ? r.junk : null,
-      playerReportedMs: r.playerReportedMs,
+      playerReportedMs: r.arm === 'D' ? null : r.playerReportedMs, // the stage tile has no player estimate
       renditionHeight: r.renditionHeight,
     });
   });
+/** Any of the four arms. */
+export const sample = sampleOf(ARMS.map((a) => a.arm));
+/** t_ref - t_capture per Tick, as summarize passes them to formatTables. */
+export const offsetsArb = fc.array(refOffset, { maxLength: 20 });

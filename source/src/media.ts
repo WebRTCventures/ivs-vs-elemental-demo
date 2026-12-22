@@ -43,6 +43,7 @@ export interface StreamInfo {
   sample_rate?: string;
   channels?: number;
   nb_read_packets?: string;
+  has_b_frames?: number;
 }
 
 export interface RecordingInfo {
@@ -89,18 +90,21 @@ export interface Rect {
 /**
  * Raw frames for the given [start, end) frame ranges, cropped to rect, one Buffer per frame in
  * frame order. pixFmt 'rgba' (4 bytes per pixel) for jsQR, 'gray' (1 byte) for the clock reader.
+ * scaleTo: scale each frame to this size first, so a 720p file can use the 1080p crop rectangles.
  */
 export async function extractFrames(
   path: string,
   ranges: [number, number][],
   rect: Rect,
   pixFmt: 'rgba' | 'gray',
+  opts: { scaleTo?: { width: number; height: number } } = {},
 ): Promise<Buffer[]> {
   const select = ranges.map(([a, b]) => `between(n,${a},${b - 1})`).join('+');
+  const scale = opts.scaleTo ? `,scale=${opts.scaleTo.width}:${opts.scaleTo.height}` : '';
   const out = await runOk('ffmpeg', [
     '-v', 'error', '-nostdin', '-i', path,
     // Convert before cropping: crop on yuv420p rounds odd offsets/sizes to even and would shift the band.
-    '-vf', `select='${select}',format=${pixFmt},crop=${rect.width}:${rect.height}:${rect.x}:${rect.y}`,
+    '-vf', `select='${select}'${scale},format=${pixFmt},crop=${rect.width}:${rect.height}:${rect.x}:${rect.y}`,
     '-fps_mode', 'passthrough', '-pix_fmt', pixFmt, '-f', 'rawvideo', '-',
   ]);
   const size = rect.width * rect.height * (pixFmt === 'rgba' ? 4 : 1);

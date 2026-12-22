@@ -12,7 +12,9 @@ import type { HarnessApi } from './players.js';
 import { startServer } from './server.js';
 
 export const HARNESS = fileURLToPath(new URL('../', import.meta.url));
-export const VIEWPORT = { width: 1320, height: 820 };
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
+/** Two columns of tiles, then the page's clock: 8 + 640 + 12 + 640 + 12 + 116 px wide. */
+export const VIEWPORT = { width: 1428, height: 820 };
 
 export type HarnessState = ReturnType<HarnessApi['state']>;
 export interface Tile {
@@ -48,6 +50,18 @@ export function ffmpegVersion(): string {
   return v ?? 'unknown';
 }
 
+/** A Subscribe_Token from infra/scripts/stage-token.sh, kept in memory only. */
+export function stageToken(minutes: number, fail: (m: string) => never): string {
+  const r = spawnSync(`${REPO}infra/scripts/stage-token.sh`, [String(minutes)], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'], // the script's messages go straight to the terminal
+  });
+  const token = r.stdout?.trim() ?? '';
+  if (r.error || r.status !== 0 || !/^[A-Za-z0-9._-]+$/.test(token))
+    fail('could not get a stage token (see above); to run without arm D, remove it from players.json');
+  return token;
+}
+
 export function readConfig(path: string, fail: (m: string) => never): PlayersConfig {
   if (!existsSync(path)) fail(`no ${path}: run npm run config first`);
   try {
@@ -76,11 +90,27 @@ export interface Session {
   page: Page;
   /** Why the page went away, if it did, so errors say that instead of Playwright's "Target closed". */
   gone(): string | null;
+  /** Replaces the stage token in text taken from the page (errors, messages) before it's printed. */
+  redact(text: string): string;
   close(): Promise<void>;
 }
 
-/** Server on a random loopback port, headed Chromium at a device scale factor of 1, the page open. */
-export async function openSession(configPath: string, fail: (m: string) => never, opts: { ownSignals?: boolean } = {}): Promise<Session> {
+/** Pure: replaces every copy of the token, raw or URL-encoded, with <redacted>. No token: unchanged. */
+export function redactor(token?: string): (text: string) => string {
+  if (!token) return (text) => text;
+  return (text) => text.replaceAll(token, '<redacted>').replaceAll(encodeURIComponent(token), '<redacted>');
+}
+
+/**
+ * Server on a random loopback port, headed Chromium at a device scale factor of 1, the page open.
+ * stageToken: handed to the page in the URL fragment (#stage-token=…), which the page reads and then
+ * removes. A fragment never goes to the server, and the token is never printed.
+ */
+export async function openSession(
+  configPath: string,
+  fail: (m: string) => never,
+  opts: { ownSignals?: boolean; stageToken?: string } = {},
+): Promise<Session> {
   const server = await startServer(0, configPath);
   // ownSignals: the caller handles Ctrl-C itself (the Measure_Script finishes its Tick first), so
   // Playwright mustn't close the browser on SIGINT/SIGTERM.
@@ -95,12 +125,20 @@ export async function openSession(configPath: string, fail: (m: string) => never
   const page = await context.newPage();
   page.on('crash', () => (gone ??= 'the page crashed'));
   page.on('close', () => (gone ??= 'the browser window was closed'));
-  page.on('console', (m) => m.type() === 'error' && console.log(`page console error: ${m.text()}`));
-  await page.goto(server.url);
+  const token = opts.stageToken;
+  const redact = redactor(token);
+  page.on('console', (m) => m.type() === 'error' && console.log(`page console error: ${redact(m.text())}`));
+  // The URL isn't in the message: it holds the token.
+  await page.goto(token ? `${server.url}#stage-token=${encodeURIComponent(token)}` : server.url).catch(async (e: Error) => {
+    await browser.close().catch(() => {});
+    await server.close();
+    return fail(`could not open the harness page: ${redact(e.message.split('\n')[0])}`);
+  });
   return {
     browser,
     page,
     gone: () => gone,
+    redact,
     close: async () => {
       await browser.close().catch(() => {});
       await server.close();

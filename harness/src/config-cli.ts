@@ -2,7 +2,7 @@
 // Region: us-east-1, or LATENCY_DEMO_REGION if set. Needs cloudformation:DescribeStacks.
 import { spawnSync } from 'node:child_process';
 import { renameSync, writeFileSync } from 'node:fs';
-import { ARMS, type ArmDef, type ConfiguredArm, type PlayersConfig } from './arms.js';
+import { ARMS, PUBLISHER_USER_ID, type ArmDef, type ConfiguredArm, type PlayersConfig } from './arms.js';
 
 const region = process.env.LATENCY_DEMO_REGION || 'us-east-1'; // empty means unset, as in the bash scripts
 const OUT = 'players.json'; // relative to the working directory: npm runs scripts from harness/
@@ -35,8 +35,10 @@ const arms: ConfiguredArm[] = [];
 const missing: string[] = [];
 for (const { stack, output, ...arm } of ARMS) {
   const out = outputs.get(stack);
-  const url = out?.[output];
-  if (url) arms.push({ ...arm, url });
+  const value = out?.[output];
+  // Stage arms get the stage and the publisher to subscribe to. The token comes later, from
+  // infra/scripts/stage-token.sh at measure time, so it never lands in players.json.
+  if (value) arms.push(arm.player === 'stage' ? { ...arm, stageArn: value, publisherUserId: PUBLISHER_USER_ID } : { ...arm, url: value });
   else missing.push(`missing: ${arm.arm} (${out ? `stack ${stack} has no ${output} output` : `stack ${stack} not deployed`})`);
 }
 
@@ -46,5 +48,5 @@ if (arms.length === 0) fail(`no arms found in ${region}; deploy the stacks first
 const config: PlayersConfig = { generated: new Date().toISOString(), region, arms };
 writeFileSync(`${OUT}.tmp`, JSON.stringify(config, null, 2) + '\n');
 renameSync(`${OUT}.tmp`, OUT); // a failure never leaves half a file
-for (const a of arms) console.log(`${a.label}: ${a.url}`);
+for (const a of arms) console.log(`${a.label}: ${a.url ?? a.stageArn}`);
 console.log(`wrote ${OUT}`);

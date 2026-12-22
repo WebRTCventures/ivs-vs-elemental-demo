@@ -2,6 +2,11 @@
 // Measure_Script. It never measures latency; that happens from screenshots in measure.ts.
 import type HlsType from 'hls.js';
 import type { Player, PlayerError, PlayerEventType } from 'amazon-ivs-player';
+import type IVSBroadcastClientType from 'amazon-ivs-web-broadcast';
+import type {
+  Stage as StageType, StageConnectionState, StageEvents as StageEventsType, StageParticipantInfo, StageStream,
+  SubscribeType as SubscribeTypeType,
+} from 'amazon-ivs-web-broadcast';
 import type { ConfiguredArm, PlayersConfig } from './arms.js';
 import { startRefClock } from './refclock.js';
 
@@ -15,6 +20,10 @@ declare const IVSPlayer:
     }
   | undefined;
 declare const Hls: typeof HlsType | undefined;
+// The npm types leave the stage classes out of the default export, but the CDN global has them.
+declare const IVSBroadcastClient:
+  | (typeof IVSBroadcastClientType & { Stage: typeof StageType; StageEvents: typeof StageEventsType; SubscribeType: typeof SubscribeTypeType })
+  | undefined;
 
 export interface ArmState {
   arm: string;
@@ -84,11 +93,12 @@ function addTile(arm: ConfiguredArm): HTMLVideoElement {
   return video;
 }
 
-/** The page's clock, in the grid cell after the last tile (bottom right with three arms), never on a video. */
+/** The page's clock, in its own column right of the tiles (#ref-cell in index.html), never on a video. */
 function addRefClock() {
   const figure = document.createElement('figure');
+  figure.id = 'ref-cell';
   const caption = document.createElement('figcaption');
-  caption.textContent = 'Reference clock (page time)';
+  caption.textContent = 'Page clock';
   const canvas = document.createElement('canvas');
   canvas.id = 'ref';
   figure.append(caption, canvas);
@@ -107,7 +117,7 @@ function startIvs(arm: ConfiguredArm): Tile | null {
   );
   player.setMuted(true);
   player.setAutoplay(true);
-  player.load(arm.url);
+  player.load(arm.url!); // config-cli writes a url for every ivs and hls arm
   return {
     arm,
     video,
@@ -125,7 +135,7 @@ function startHls(arm: ConfiguredArm): Tile | null {
   hls.on(Hls.Events.ERROR, (_event, data) => {
     if (data.fatal) report(`${arm.arm}: hls.js fatal ${data.type} error: ${data.details}`);
   });
-  hls.loadSource(arm.url);
+  hls.loadSource(arm.url!);
   hls.attachMedia(video);
   return {
     arm,
@@ -133,6 +143,51 @@ function startHls(arm: ConfiguredArm): Tile | null {
     lastTime: 0,
     // hls.latency is in seconds (0 before the first playlist); currentLevel is -1 until one is chosen.
     read: () => ({ latencyS: hls.latency, height: hls.levels[hls.currentLevel]?.height ?? null, version: Hls.version }),
+  };
+}
+
+/** The token from #stage-token=…, then the fragment is dropped so the token leaves the URL bar. */
+function takeStageToken(): string | null {
+  const token = new URLSearchParams(location.hash.slice(1)).get('stage-token');
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  return token;
+}
+
+function startStage(arm: ConfiguredArm, token: string | null): Tile | null {
+  if (typeof IVSBroadcastClient === 'undefined') return report(`${arm.arm}: the IVS Web Broadcast SDK failed to load`), null;
+  const video = addTile(arm);
+  if (!token) return report(`${arm.arm}: no stage token; open this page as /#stage-token=$(../infra/scripts/stage-token.sh)`), null;
+  const { Stage, StageEvents, SubscribeType, __version } = IVSBroadcastClient;
+  // Subscribe-only: publish nothing, and subscribe to the test source and no one else.
+  // No subscribeConfiguration: the SDK's default jitter buffer, as the other players run on defaults.
+  let stage: StageType;
+  try {
+    stage = new Stage(token, {
+      stageStreamsToPublish: () => [],
+      shouldPublishParticipant: () => false,
+      shouldSubscribeToParticipant: (p: StageParticipantInfo) =>
+        p.userId === arm.publisherUserId ? SubscribeType.AUDIO_VIDEO : SubscribeType.NONE,
+    });
+  } catch (e) {
+    // A malformed token throws here rather than in join(); the other arms still start.
+    return report(`${arm.arm}: stage join failed: ${(e as Error).message}`), null;
+  }
+  stage.on(StageEvents.STAGE_PARTICIPANT_STREAMS_ADDED, (p: StageParticipantInfo, streams: StageStream[]) => {
+    if (p.userId === arm.publisherUserId) video.srcObject = new MediaStream(streams.map((s) => s.mediaStreamTrack));
+  });
+  stage.on(StageEvents.STAGE_PARTICIPANT_STREAMS_REMOVED, (p: StageParticipantInfo) => {
+    if (p.userId === arm.publisherUserId) report(`${arm.arm}: the source stopped publishing to the stage`);
+  });
+  stage.on(StageEvents.STAGE_CONNECTION_STATE_CHANGED, (state: StageConnectionState) => {
+    if (state === 'errored' || state === 'disconnected') report(`${arm.arm}: stage connection ${state}`);
+  });
+  stage.join().catch((e: Error) => report(`${arm.arm}: stage join failed: ${e.message}`));
+  return {
+    arm,
+    video,
+    lastTime: 0,
+    // No end-to-end latency in the SDK's stats, so no estimate; videoHeight is the decoded frame's height.
+    read: () => ({ latencyS: NaN, height: video.videoHeight || null, version: __version }),
   };
 }
 
@@ -148,8 +203,9 @@ async function main() {
     return;
   }
   harness.arms = config.arms;
+  const stageToken = takeStageToken(); // before any player starts, so the token is in the URL as briefly as possible
   for (const arm of config.arms) {
-    const tile = arm.player === 'ivs' ? startIvs(arm) : startHls(arm);
+    const tile = arm.player === 'ivs' ? startIvs(arm) : arm.player === 'hls' ? startHls(arm) : startStage(arm, stageToken);
     if (tile) tiles.push(tile);
   }
   addRefClock();

@@ -17,8 +17,11 @@ case "$1 $2" in
     case " $* " in
       *" --stack-name latency-demo-ivs "*)
         [[ -n ${STUB_NOSTACK_IVS:-} ]] && nostack latency-demo-ivs
-        printf '[{"OutputKey":"IngestEndpoint","OutputValue":"example.global-contribute.live-video.net"},{"OutputKey":"PlaybackUrl","OutputValue":"%s"}]\n' \
-          "${STUB_IVS_URL-https://example.us-east-1.playback.live-video.net/api/video/v1/example.m3u8}" ;;
+        # StageArn is there unless STUB_NOSTAGE (a stack deployed before path D).
+        stage='{"OutputKey":"StageArn","OutputValue":"arn:aws:ivs:us-east-1:123456789012:stage/AbCdEf123456"},'
+        [[ -n ${STUB_NOSTAGE:-} ]] && stage=''
+        printf '[{"OutputKey":"IngestEndpoint","OutputValue":"example.global-contribute.live-video.net"},{"OutputKey":"PlaybackUrl","OutputValue":"%s"},%s{"OutputKey":"StageIngestConfigArn","OutputValue":"arn:aws:ivs:us-east-1:123456789012:ingest-configuration/GhIjKl789012"}]\n' \
+          "${STUB_IVS_URL-https://example.us-east-1.playback.live-video.net/api/video/v1/example.m3u8}" "$stage" ;;
       *" --stack-name latency-demo-elemental "*)
         [[ -n ${STUB_NOSTACK_ELEMENTAL:-} ]] && nostack latency-demo-elemental
         printf '[{"OutputKey":"LlPlaybackUrl","OutputValue":"%s"},{"OutputKey":"StdPlaybackUrl","OutputValue":"%s"}]\n' \

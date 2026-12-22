@@ -6,12 +6,12 @@ import { performance } from 'node:perf_hooks';
 import { PNG } from 'pngjs';
 import { formatHeader, formatRows } from './csv.js';
 import { decodeRef, decodeTile } from './decode.js';
-import { USAGE, parseMeasureArgs } from './measure-args.js';
+import { USAGE, parseMeasureArgs, tokenMinutes } from './measure-args.js';
 import { failReason, makeSample, refTime, type Sample } from './sample.js';
 import { nextTick } from './schedule.js';
 import {
-  bundle, checkPlaywrightVersion, failer, ffmpegVersion, makeRunId, openSession, readConfig, readState, refRect, tileRects,
-  waitForPlaying,
+  bundle, checkPlaywrightVersion, failer, ffmpegVersion, makeRunId, openSession, readConfig, readState, refRect, stageToken,
+  tileRects, waitForPlaying,
 } from './session.js';
 import { percentile } from './stats.js';
 
@@ -30,6 +30,13 @@ const runId = makeRunId();
 const csvPath = resolve(opt.out, `${runId}.csv`);
 const playwrightVersion = checkPlaywrightVersion(fail);
 const config = readConfig(opt.config, fail);
+// Arm D joins the stage with a Subscribe_Token that has to outlive the whole Run.
+const hasStage = config.arms.some((a) => a.player === 'stage');
+const minutes = tokenMinutes(opt.startTimeoutS, opt.settleS, opt.durationS);
+if (hasStage && minutes === null) {
+  console.error(`measure: a Run with arm D can last at most 715 minutes in total (the stage token's limit)\n${USAGE}`);
+  process.exit(2);
+}
 const ffmpeg = ffmpegVersion();
 await bundle();
 console.log(`run ${runId}  csv ${csvPath}`);
@@ -51,7 +58,8 @@ async function sleepUntil(untilMs: number) {
 }
 
 // --- 2. Browser ------------------------------------------------------------------------------------
-const session = await openSession(resolve(opt.config), fail, { ownSignals: true });
+const token = hasStage ? stageToken(minutes!, fail) : undefined; // in memory only
+const session = await openSession(resolve(opt.config), fail, { ownSignals: true, stageToken: token });
 const { page, browser } = session;
 const arms = config.arms.map((a) => a.arm);
 const counts = new Map<string, { decoded: number; failed: number }>(arms.map((a) => [a, { decoded: 0, failed: 0 }]));
@@ -69,7 +77,7 @@ try {
   const state = await waitForPlaying(page, arms, opt.startTimeoutS);
   const tiles = await tileRects(page); // fixed for the whole Run
   const ref = (await refRect(page)) ?? fail('the page has no reference clock');
-  const version = (kind: 'ivs' | 'hls') => {
+  const version = (kind: 'ivs' | 'hls' | 'stage') => {
     const arm = config.arms.find((a) => a.player === kind);
     return state.arms.find((s) => s.arm === arm?.arm)?.version ?? 'n/a';
   };
@@ -92,6 +100,7 @@ try {
       ffmpeg,
       'hls.js': version('hls'),
       ivs_player: version('ivs'),
+      ...(hasStage ? { ivs_web_broadcast: version('stage') } : {}),
       chromium: browser.version(),
       playwright: playwrightVersion,
       note: opt.note,
@@ -149,7 +158,7 @@ try {
 } catch (e) {
   const err = e as Error & { code?: number };
   const gone = session.gone();
-  console.error(`measure: ${gone ? `stopped: ${gone}` : err.message}`);
+  console.error(`measure: ${gone ? `stopped: ${gone}` : session.redact(err.message)}`); // may hold harness.error
   exitCode = err.code === 130 ? 130 : 1;
 } finally {
   await session.close();

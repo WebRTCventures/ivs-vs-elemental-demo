@@ -1,18 +1,19 @@
 // Crop and decode each tile of two fixture screenshots, exactly as a Tick does.
-//   synthetic-grid.png  made by make-synthetic.ts: full resolution, a 480p downscale, no QR code, "hello"
-//   live-grid.png       a real Probe screenshot from spike 1.4 (A 1080p, B 1080p, C 720p), status line cropped
+//   synthetic-grid.png     made by make-synthetic.ts: full resolution, a 480p downscale, no QR code, a 720p downscale
+//   synthetic-invalid.png  made by make-synthetic.ts: one tile with a QR code reading "hello"
+//   live-grid.png          a real Probe screenshot from spec 4's spike 1.4 (A 1080p, B 1080p, C 720p), status line cropped
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, test } from 'vitest';
 import { decodeRef, decodeTile } from '../src/decode.js';
 import { REF_SIZE } from '../src/refclock.js';
-import { makeSample, refTime } from '../src/sample.js';
+import { failReason, makeSample, refTime } from '../src/sample.js';
 
 const fixture = (name: string) => PNG.sync.read(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 /** Where index.html puts the tiles (8 px padding, 20 px label, 12 px gap). */
 const TILE = { A: { x: 8, y: 28 }, B: { x: 660, y: 28 }, C: { x: 8, y: 420 }, D: { x: 660, y: 420 } };
 const tile = (k: keyof typeof TILE) => ({ ...TILE[k], width: 640, height: 360 });
-const REF = { x: 660, y: 420, width: REF_SIZE, height: REF_SIZE }; // the #ref canvas with three arms
+const REF = { x: 1312, y: 28, width: REF_SIZE, height: REF_SIZE }; // the #ref canvas, in the third column
 const T_CAPTURE = 1797600660040; // 60 ms before the fixture's reference clock
 const sample = (qrText: string | null, tRef: number | null) =>
   makeSample({ runId: '20261218T153000Z', arm: 'A', tCapture: T_CAPTURE, tRef, qrText, playerReportedMs: null, renditionHeight: null });
@@ -21,7 +22,7 @@ describe('synthetic grid', () => {
   const png = fixture('synthetic-grid.png');
 
   test('the fixture has the Measure_Script viewport size', () => {
-    expect([png.width, png.height]).toEqual([1320, 820]);
+    expect([png.width, png.height]).toEqual([1428, 820]);
   });
 
   test('the reference clock decodes, and is accepted 60 ms after t_capture', () => {
@@ -47,10 +48,25 @@ describe('synthetic grid', () => {
     expect(sample(text, 1797600660100)).toMatchObject({ decodeOk: false, tFrame: null, latencyMs: null });
   });
 
-  test('a QR code that isn\'t a payload is rejected as not-a-number', () => {
+  test('tile D decodes to its payload after the stage\'s 720p downscale', () => {
     const text = decodeTile(png, tile('D'));
+    expect(text).toBe('1797600659850');
+    expect(sample(text, 1797600660100)).toMatchObject({ decodeOk: true, latencyMs: 250 });
+  });
+});
+
+describe('synthetic invalid', () => {
+  const png = fixture('synthetic-invalid.png');
+
+  test('a QR code that isn\'t a payload is rejected as not-a-number', () => {
+    const text = decodeTile(png, tile('A'));
     expect(text).toBe('hello');
+    expect(failReason(text, 1797600660100)).toMatch(/not-a-number/);
     expect(sample(text, 1797600660100)).toMatchObject({ decodeOk: false, latencyMs: null });
+  });
+
+  test('its clock decodes too', () => {
+    expect(decodeRef(png, REF)).toBe('1797600660100');
   });
 });
 
