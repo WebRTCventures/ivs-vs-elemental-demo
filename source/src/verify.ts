@@ -6,7 +6,7 @@
 
 import jsQRModule from 'jsqr';
 import { fileURLToPath } from 'node:url';
-import { type Sample, type SpacingStats, firstNonIncreasing, keyframesOk, spacingOk, spacingStats } from './checks.js';
+import { type Sample, type SpacingStats, firstNonIncreasing, keyframesOk, spacingFrom, spacingStats } from './checks.js';
 import { clockMatches, formatClockText } from './clock.js';
 import { buildTemplates, readClock } from './glyphs.js';
 import { FRAME, QR_CROP } from './layout.js';
@@ -35,6 +35,8 @@ export interface VerifyReport {
   sampled: number;
   decodeFailures: number;
   spacing: SpacingStats;
+  /** 'uhd' only: the steps from this frame on, which the per-step limit applies to. */
+  steady?: { fromFrame: number; spacing: SpacingStats };
   failures: Failure[];
 }
 
@@ -164,20 +166,27 @@ export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
     }
   });
 
-  // 7. Order and spacing.
+  // 7. Order and spacing. At 2160p the clock is read late now and then in the first second, while x264
+  // starts up (spec 6, task 3.3: steps of 72, 36, 10, 33, 16 ms over frames 1-5, in 2 of 4 runs); the
+  // frames themselves stay 33.3 ms apart. So for 'uhd' the per-step limit starts at frame 30. The mean
+  // over every step still shows the encode keeps up.
   const bad = firstNonIncreasing(samples);
   if (bad) fail('order', `epoch ms did not increase at frame ${bad.frame}`, bad.frame);
-  const spacing = spacingStats(samples);
-  if (!spacingOk(spacing, pairTolMs, meanTolMs)) {
+  const fromFrame = uhd ? FRAME.fps : 0;
+  const { all: spacing, steady, ok } = spacingFrom(samples, fromFrame, pairTolMs, meanTolMs);
+  if (!ok) {
     fail(
       'spacing',
-      `frame steps min ${spacing.min} / mean ${spacing.mean.toFixed(2)} / max ${spacing.max} ms, ` +
-        `expected 33.33 ± ${pairTolMs} per step and ± ${meanTolMs} mean` +
-        (spacing.worst ? `; worst step ${spacing.worst.deltaMs} ms at frame ${spacing.worst.frame}` : ''),
+      `frame steps min ${steady.min} / max ${steady.max} ms${fromFrame ? ` from frame ${fromFrame}` : ''}, ` +
+        `mean ${spacing.mean.toFixed(2)} ms, expected 33.33 ± ${pairTolMs} per step and ± ${meanTolMs} mean` +
+        (steady.worst ? `; worst step ${steady.worst.deltaMs} ms at frame ${steady.worst.frame}` : ''),
     );
   }
 
-  return { sampled: frameNumbers.length, decodeFailures, spacing, failures };
+  return {
+    sampled: frameNumbers.length, decodeFailures, spacing, failures,
+    ...(fromFrame ? { steady: { fromFrame, spacing: steady } } : {}),
+  };
 }
 
 export function formatSummary(r: VerifyReport): string {
@@ -186,6 +195,9 @@ export function formatSummary(r: VerifyReport): string {
     `sampled frames:   ${r.sampled}`,
     `decode failures:  ${r.decodeFailures}`,
     `frame step (ms):  min ${s.min}  mean ${Number.isNaN(s.mean) ? 'n/a' : s.mean.toFixed(2)}  max ${s.max}  (${s.pairs} pairs)`,
+    ...(r.steady
+      ? [`  from frame ${r.steady.fromFrame}:   min ${r.steady.spacing.min}  max ${r.steady.spacing.max}  (${r.steady.spacing.pairs} pairs; the per-step limit applies here)`]
+      : []),
     `result:           ${r.failures.length === 0 ? 'PASS' : `FAIL (${r.failures.length})`}`,
     ...r.failures.map((f) => `  - ${f.check}${f.frame === undefined ? '' : ` @ frame ${f.frame}`}: ${f.detail}`),
   ];
