@@ -14,7 +14,8 @@
 // MediaLive side is wrong; 5 both; 130 interrupted.
 //
 // Test hooks: CEILING_STREAM_SH replaces ../source/stream.sh; CEILING_TIME_SCALE (0 < x <= 1)
-// shortens every wait, so the script test runs in under a second.
+// shortens every wait, so the script test runs in under a second; CEILING_RECORDINGS replaces
+// ../recordings as the parent of the run directory.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,6 +48,8 @@ function usage(): never {
 }
 
 const args = parseArgs(process.argv.slice(2)) ?? usage();
+// The IVS stream key. Not the MediaLive stream name: it is the stack's `latency-demo` output, the
+// prefix of every resource name, and the input is locked by its security group, not by the name.
 const secrets = [process.env.IVS_STREAM_KEY ?? ''];
 const say = (msg: string) => console.error(`ceiling-check.sh: ${redact(msg, secrets)}`);
 
@@ -119,7 +122,7 @@ if (problems.length) {
 
 // --- Run -------------------------------------------------------------------------------------------
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-const runDir = join(INFRA, '..', 'recordings', `ceiling-${stamp}`);
+const runDir = join(process.env.CEILING_RECORDINGS ?? join(INFRA, '..', 'recordings'), `ceiling-${stamp}`);
 mkdirSync(runDir, { recursive: true });
 const ffmpegVersion = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).stdout?.split('\n')[0]?.split(' ').slice(0, 3).join(' ') || 'FFmpeg ?';
 

@@ -271,3 +271,104 @@ describe('ElementalStack', () => {
     }
   });
 });
+
+// --- Path E: -c uhdRung=true (format-ceiling-check) ------------------------------------------------
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { UHD_RUNG, UHD_WARNING } from '../lib/uhd-rung.js';
+
+/** Both stacks in one app, as bin/app.ts builds them, with uhdRung in context (undefined: not set). */
+function buildApp(uhdRung?: unknown) {
+  const app = new App({ context: { myPublicIp: IP, ...(uhdRung === undefined ? {} : { uhdRung }) } });
+  tagDemo(app);
+  const ivs = new IvsStack(app, 'latency-demo-ivs', { env: { region: 'us-east-1' } });
+  const elemental = new ElementalStack(app, 'latency-demo-elemental', { env: { region: 'us-east-1' } });
+  return { ivs, elemental };
+}
+const channelOf = (json: Json) => resourcesOf(json, 'AWS::MediaLive::Channel')[0][1].Properties;
+const BASELINE = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'elemental-template.json'), 'utf8'));
+
+describe('ElementalStack, uhdRung', () => {
+  const off = Template.fromStack(buildApp().elemental).toJSON() as Json;
+  const on = buildApp('true').elemental;
+  const onJson = Template.fromStack(on).toJSON() as Json;
+  const onChannel = channelOf(onJson);
+  const offChannel = channelOf(off);
+
+  test('without the flag, the template is exactly the one from before path E', () => {
+    expect(off).toEqual(BASELINE);
+  });
+
+  test.each([['false'], [false]])('uhdRung=%j gives the same template as no flag', (value) => {
+    expect(Template.fromStack(buildApp(value).elemental).toJSON()).toEqual(off);
+  });
+
+  test.each([['true'], [true]])('uhdRung=%j adds the rung', (value) => {
+    expect(channelOf(Template.fromStack(buildApp(value).elemental).toJSON() as Json)).toEqual(onChannel);
+  });
+
+  test('with the flag: UHD input specification', () => {
+    expect(onChannel.InputSpecification).toEqual({ Codec: 'AVC', Resolution: 'UHD', MaximumBitrate: 'MAX_10_MBPS' });
+  });
+
+  test('with the flag: a fourth video description, 3840x2160 H.265 as the design says', () => {
+    const vds = onChannel.EncoderSettings.VideoDescriptions;
+    expect(vds.map((v: Json) => v.Name)).toEqual(['1080p', '720p', '480p', '2160p']);
+    expect(vds[3]).toEqual({
+      Name: '2160p',
+      Width: 3840,
+      Height: 2160,
+      CodecSettings: {
+        H265Settings: {
+          Profile: 'MAIN', Tier: 'MAIN', Level: 'H265_LEVEL_5',
+          RateControlMode: 'CBR', Bitrate: 10_000_000,
+          FramerateNumerator: 30, FramerateDenominator: 1,
+          GopSize: 1, GopSizeUnits: 'SECONDS', GopClosedCadence: 1, SceneChangeDetect: 'DISABLED',
+          GopNumBFrames: 2, GopBReference: 'DISABLED', SubgopLength: 'FIXED',
+        },
+      },
+    });
+    expect(UHD_RUNG.name).toBe('2160p');
+  });
+
+  test('with the flag: a fourth output in the same HLS group, and the AVC ladder unchanged', () => {
+    const groupsOn = onChannel.EncoderSettings.OutputGroups;
+    const groupsOff = offChannel.EncoderSettings.OutputGroups;
+    expect(groupsOn).toHaveLength(groupsOff.length);
+    const outputs = groupsOn[0].Outputs;
+    expect(outputs).toHaveLength(4);
+    expect(outputs.slice(0, 3)).toEqual(groupsOff[0].Outputs);
+    // The same output object as the 1080p one, with the rung's name in its three name fields.
+    const first = groupsOff[0].Outputs[0];
+    expect(outputs[3]).toEqual({
+      ...first,
+      OutputName: '2160p',
+      VideoDescriptionName: '2160p',
+      OutputSettings: { HlsOutputSettings: { ...first.OutputSettings.HlsOutputSettings, NameModifier: '_2160p' } },
+    });
+    expect(outputs[3].AudioDescriptionNames).toEqual(['aac']);
+    expect(onChannel.EncoderSettings.VideoDescriptions.slice(0, 3)).toEqual(offChannel.EncoderSettings.VideoDescriptions);
+    expect(onChannel.EncoderSettings.AudioDescriptions).toEqual(offChannel.EncoderSettings.AudioDescriptions);
+    expect(groupsOn[0].OutputGroupSettings).toEqual(groupsOff[0].OutputGroupSettings);
+  });
+
+  test('with the flag: nothing outside the channel changes', () => {
+    const without = (json: Json) => Object.fromEntries(Object.entries(json.Resources).filter(([, r]) => (r as Json).Type !== 'AWS::MediaLive::Channel'));
+    expect(without(onJson)).toEqual(without(off));
+    expect(onJson.Outputs).toEqual(off.Outputs);
+  });
+
+  test('the cost warning appears with the flag only', () => {
+    Annotations.fromStack(on).hasWarning('*', Match.stringLikeRegexp('uhdRung=true: the 2160p HEVC rung adds about \\$7\\.44/h'));
+    expect(UHD_WARNING).toContain('Redeploy without -c uhdRung=true');
+    Annotations.fromStack(on).hasNoError('*', Match.anyValue());
+    Annotations.fromStack(buildApp().elemental).hasNoWarning('*', Match.stringLikeRegexp('uhdRung'));
+  });
+
+  test('a value that is not true or false is an error on the Elemental stack only', () => {
+    const { ivs, elemental } = buildApp('yes');
+    Annotations.fromStack(elemental).hasError('*', 'CDK context uhdRung must be true or false (got "yes")');
+    Annotations.fromStack(ivs).hasNoError('*', Match.anyValue());
+  });
+});

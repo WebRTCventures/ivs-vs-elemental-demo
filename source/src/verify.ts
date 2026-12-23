@@ -10,12 +10,14 @@ import { type Sample, type SpacingStats, firstNonIncreasing, keyframesOk, spacin
 import { clockMatches, formatClockText } from './clock.js';
 import { buildTemplates, readClock } from './glyphs.js';
 import { FRAME, QR_CROP } from './layout.js';
-import { decodeClean, extractFrames, keyframeIndices, probeRecording, renderClockTemplates } from './media.js';
+import { type StreamInfo, decodeClean, extractFrames, keyframeIndices, probeRecording, renderClockTemplates } from './media.js';
 import { parsePayload } from './payload.js';
+
+export type Encode = 'main' | 'stage' | 'uhd';
 
 export interface VerifyOptions {
   recording: string;
-  encode?: 'main' | 'stage' | 'uhd'; // which of stream.sh's encodes the file holds (default main)
+  encode?: Encode; // which of stream.sh's encodes the file holds (default main)
   runLength?: number; // consecutive frames per run (start, middle, end)
   pairTolMs?: number; // allowed deviation of one frame-to-frame step from 33.3 ms
   meanTolMs?: number; // allowed deviation of the mean step from 33.3 ms
@@ -55,18 +57,14 @@ export function sampleRanges(frameCount: number, runLength: number): [number, nu
   return ranges;
 }
 
-export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
-  const { recording, encode = 'main', runLength = 30, pairTolMs = 10, meanTolMs = 2, clockTolMs = 5, skewSlackMs = 5000 } = o;
+/** What's wrong with a recording's streams for the given encode, from ffprobe's answer. */
+export function streamFailures(streams: readonly StreamInfo[], encode: Encode = 'main'): Failure[] {
+  const failures: Failure[] = [];
+  const fail = (check: string, detail: string) => failures.push({ check, detail });
   const stage = encode === 'stage';
   const uhd = encode === 'uhd';
-  const scaled = stage || uhd; // not 1080p: scale back to 1080p for the QR crop, skip the clock text
-  const failures: Failure[] = [];
-  const fail = (check: string, detail: string, frame?: number) => failures.push({ frame, check, detail });
-
-  // 1. Stream properties.
-  const info = await probeRecording(recording);
-  const video = info.streams.filter((s) => s.codec_type === 'video');
-  const audio = info.streams.filter((s) => s.codec_type === 'audio');
+  const video = streams.filter((s) => s.codec_type === 'video');
+  const audio = streams.filter((s) => s.codec_type === 'audio');
   const v = video[0];
   const a = audio[0];
   if (video.length !== 1 || audio.length !== 1) fail('streams', `expected 1 video + 1 audio, got ${video.length} + ${audio.length}`);
@@ -92,6 +90,21 @@ export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
       if (a[k as keyof typeof a] !== val) fail('audio', `${k} is ${a[k as keyof typeof a]}, expected ${val}`);
     }
   }
+  return failures;
+}
+
+export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
+  const { recording, encode = 'main', runLength = 30, pairTolMs = 10, meanTolMs = 2, clockTolMs = 5, skewSlackMs = 5000 } = o;
+  const stage = encode === 'stage';
+  const uhd = encode === 'uhd';
+  const scaled = stage || uhd; // not 1080p: scale back to 1080p for the QR crop, skip the clock text
+  const failures: Failure[] = [];
+  const fail = (check: string, detail: string, frame?: number) => failures.push({ frame, check, detail });
+
+  // 1. Stream properties.
+  const info = await probeRecording(recording);
+  failures.push(...streamFailures(info.streams, encode));
+  const v = info.streams.find((x) => x.codec_type === 'video');
   if (info.creationMs === null || Number.isNaN(info.creationMs)) fail('metadata', 'no creation_time; record with stream.sh local');
   const frameCount = Number(v?.nb_read_packets ?? 0);
   if (!v || frameCount === 0) {
