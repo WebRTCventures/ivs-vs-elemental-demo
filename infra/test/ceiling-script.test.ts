@@ -50,6 +50,7 @@ printf '{"streams":[{"codec_name":"%s","width":3840,"height":2160}]}\n' "\${STUB
 
 /** What the fake CloudFront serves: the std playlist with or without the rung. */
 let master = 'std-multivariant-uhd.m3u8';
+let dropSegment = false; // close the connection instead of sending the segment
 let server: Server;
 let base = '';
 beforeAll(async () => {
@@ -59,7 +60,7 @@ beforeAll(async () => {
     if (path === `${STD}/index.m3u8`) return send(readFileSync(join(FIXTURES, master)));
     if (path === `${STD}/index_4.m3u8`) return send(readFileSync(join(FIXTURES, 'std-media-uhd.m3u8')));
     if (path === `${STD}/segment_4_0_init.mp4`) return send(Buffer.from('init'), 'video/mp4');
-    if (path === `${STD}/segment_4_0.mp4`) return send(Buffer.from('segment'), 'video/mp4');
+    if (path === `${STD}/segment_4_0.mp4`) return dropSegment ? void req.socket.destroy() : send(Buffer.from('segment'), 'video/mp4');
     res.writeHead(404).end('not found');
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -224,6 +225,19 @@ describe('ceiling-check.sh', () => {
       expect(called(r, 'medialive stop-channel')).toBe(1);
     } finally {
       master = 'std-multivariant-uhd.m3u8';
+    }
+  });
+
+  test('the segment fetch fails: exit 4, the report and poll.log name the error, not just "status -"', async () => {
+    dropSegment = true;
+    try {
+      const r = await run();
+      expect(r.status).toBe(4);
+      expect(r.stdout).toMatch(/GET init: status 200; GET segment_4_0\.mp4: .+ after \d+\.\d s/);
+      expect(r.stdout).not.toContain('status 200 / -');
+      expect(r.files['poll.log']).toMatch(/GET segment_4_0\.mp4: /);
+    } finally {
+      dropSegment = false;
     }
   });
 

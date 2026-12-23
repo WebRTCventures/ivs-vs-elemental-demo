@@ -154,11 +154,13 @@ const fail = (msg: string): never => {
   process.exit(1);
 };
 
+// MediaLive bills from the start request, and starting took 48 s to 3 min in the runs, so the cost
+// counts from before the start call.
+runningFrom = Date.now();
 if (state === 'IDLE') {
   startedByUs = true;
   if (!channelSh('start')) fail('the MediaLive channel did not start');
 }
-runningFrom = Date.now();
 
 const startMs = Date.now();
 const startedAtIso = new Date(startMs).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -187,22 +189,33 @@ let segmentUri: string | undefined;
 let segment: Buffer | undefined;
 let fetchProblem: string | undefined;
 
-async function get(url: URL): Promise<{ status: number; body: Buffer } | null> {
+/** One GET; null with the reason in `problem` if it threw. The timeout covers the body too. */
+let problem: string | undefined;
+async function get(url: URL, timeoutMs = 10_000): Promise<{ status: number; body: Buffer } | null> {
+  const t0 = Date.now();
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
   } catch (e) {
-    fetchProblem = `GET ${url}: ${(e as Error).message}`;
+    const err = e as Error & { cause?: Error };
+    problem = `GET ${url.pathname.split('/').pop()}: ${err.cause?.message ?? err.message} after ${((Date.now() - t0) / 1000).toFixed(1)} s`;
     return null;
   }
 }
+// A 6 s segment of the 2160p rung is about 8.5 MB (11.6 Mbps), so it gets more time than a playlist.
+const SEGMENT_TIMEOUT_MS = 60_000;
+const attempt = (msg: string) => {
+  fetchProblem = msg;
+  appendFileSync(join(runDir, 'poll.log'), `${((Date.now() - startMs) / 1000 / scale).toFixed(1).padStart(7)}  ${msg}\n`);
+};
 
 async function pollMediaLive(): Promise<void> {
   await sleep(POLL_FROM_MS);
   const deadline = startMs + pushMs * scale;
   while (Date.now() < deadline && !pushExit) {
     const master = await get(new URL(stdUrl));
-    if (master && master.status !== 200) fetchProblem = `GET std playlist: status ${master.status}`;
+    if (!master) attempt(problem!);
+    else if (master.status !== 200) attempt(`GET std playlist: status ${master.status}`);
     if (master?.status === 200) {
       writeFileSync(join(runDir, 'master.m3u8'), master.body);
       variants = parseMasterPlaylist(master.body.toString());
@@ -210,12 +223,16 @@ async function pollMediaLive(): Promise<void> {
       if (pick.kind === 'one') {
         const mediaUrl = new URL(pick.variant.uri, stdUrl);
         const media = await get(mediaUrl);
+        if (!media) attempt(problem!);
         if (media?.status === 200) {
           writeFileSync(join(runDir, 'uhd.m3u8'), media.body);
           const { init, segments } = mediaSegments(media.body.toString());
           const last = segments.at(-1);
           if (init && last) {
-            const [i, s] = await Promise.all([get(new URL(init, mediaUrl)), get(new URL(last, mediaUrl))]);
+            const i = await get(new URL(init, mediaUrl));
+            const iProblem = i ? `status ${i.status}` : problem;
+            const s = await get(new URL(last, mediaUrl), SEGMENT_TIMEOUT_MS);
+            const sProblem = s ? `status ${s.status}` : problem;
             if (i?.status === 200 && s?.status === 200) {
               writeFileSync(join(runDir, 'init.mp4'), i.body);
               writeFileSync(join(runDir, 'segment.mp4'), s.body);
@@ -224,9 +241,9 @@ async function pollMediaLive(): Promise<void> {
               fetchProblem = undefined;
               return;
             }
-            fetchProblem = `GET segment: status ${i?.status ?? '-'} / ${s?.status ?? '-'}`;
+            attempt(`GET init: ${iProblem}; GET ${last}: ${sProblem}`);
           }
-        } else if (media) fetchProblem = `GET ${pick.variant.uri}: status ${media.status}`;
+        } else if (media) attempt(`GET ${pick.variant.uri}: status ${media.status}`);
       }
     }
     await sleep(POLL_EVERY_MS);
