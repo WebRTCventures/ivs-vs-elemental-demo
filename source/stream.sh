@@ -17,7 +17,7 @@
 # --uhd is for the format-ceiling check (path E, infra/scripts/ceiling-check.sh), not for latency
 # runs: the same frames scaled to 3840x2160 and sent, in place of the 1080p encode, to the same two
 # destinations. 8 Mbps keeps it under IVS's 8.5 Mbps limit, so resolution is the only IVS limit it
-# breaks. UHD_PRESET overrides its x264 preset (default veryfast) until the real-time spike settles it.
+# breaks. x264 veryfast keeps 2160p30 in real time on about 2 cores of a current laptop CPU.
 #
 # filter.txt (FFmpeg can't parse comments in a filtergraph file, so they live here):
 #   testsrc2   1920x1080 @ 30 fps test pattern
@@ -55,7 +55,7 @@ STAGE_ENCODE=(
 # --uhd: the same frames at 2160p for the format-ceiling check (path E). Level 5.1: 2160p30 has more
 # macroblocks per frame than level 5 allows. 8 Mbps: under IVS's 8.5 Mbps and MediaLive's 10 Mbps tier.
 UHD_ENCODE=(
-  -c:v libx264 -profile:v main -level:v 5.1 -preset "${UHD_PRESET:-veryfast}" -tune zerolatency -pix_fmt yuv420p
+  -c:v libx264 -profile:v main -level:v 5.1 -preset veryfast -tune zerolatency -pix_fmt yuv420p
   -b:v 8M -minrate 8M -maxrate 8M -bufsize 8M -x264-params nal-hrd=cbr  # CBR, bufsize <= bitrate
   -g 30 -keyint_min 30 -sc_threshold 0                                  # 1 s GOP, no scene-cut keys
   -c:a aac -profile:a aac_low -b:a 128k -ar 48000 -ac 2                 # AAC-LC stereo 48 kHz

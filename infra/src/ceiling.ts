@@ -13,24 +13,14 @@ export const UHD_HEIGHT = 2160;
 
 // --- Arguments ---------------------------------------------------------------------------------
 
-export interface CeilingArgs { pushSeconds: number; ivsOnly: boolean; keepChannel: boolean }
+export interface CeilingArgs { pushSeconds: number }
 
-/** `[--ivs-only] [--keep-channel] [SECONDS]`, SECONDS an integer 60-600 (default 120); null if invalid. */
+/** `[SECONDS]`, an integer 60-600 (default 120); null if invalid. */
 export function parseArgs(argv: readonly string[]): CeilingArgs | null {
-  const out: CeilingArgs = { pushSeconds: 120, ivsOnly: false, keepChannel: false };
-  let seconds: string | undefined;
-  for (const a of argv) {
-    if (a === '--ivs-only') out.ivsOnly = true;
-    else if (a === '--keep-channel') out.keepChannel = true;
-    else if (seconds === undefined && /^\d+$/.test(a)) seconds = a;
-    else return null;
-  }
-  if (seconds !== undefined) {
-    const n = Number(seconds);
-    if (n < 60 || n > 600) return null;
-    out.pushSeconds = n;
-  }
-  return out;
+  if (argv.length === 0) return { pushSeconds: 120 };
+  if (argv.length > 1 || !/^\d+$/.test(argv[0])) return null;
+  const n = Number(argv[0]);
+  return n >= 60 && n <= 600 ? { pushSeconds: n } : null;
 }
 
 // --- MediaLive: does the channel have the rung? -------------------------------------------------
@@ -243,7 +233,6 @@ export interface ReportInputs {
   region: string;
   ffmpegVersion: string;
   pushSeconds: number;
-  ivsOnly: boolean;
   tee: TeeResult;
   sessions: SessionInfo[];
   ivs: IvsOutcome;
@@ -251,7 +240,7 @@ export interface ReportInputs {
   segmentUri?: string;
   probe?: Probe;
   ml: MlOutcome;
-  channelRunningMs: number | null; // null: this run didn't track the channel (--ivs-only)
+  channelRunningMs: number; // from the channel being RUNNING (or the run's start) to the stop request
   notes: string[];
 }
 
@@ -294,9 +283,7 @@ function render(r: ReportInputs): string {
   L.push('Sent: 3840x2160 H.264 Main 30 fps, 8 Mbps CBR, AAC-LC stereo, to both services from one encode.', '');
   L.push('| Service | What happened | Evidence |', '|---|---|---|');
   L.push(`| IVS (STANDARD channel) | ${IVS_WHAT[r.ivs.cls]}${r.ivs.breach ? `, ${r.ivs.breach.name}` : ''} | ${cell(ivsEvidence(r))} |`);
-  if (!r.ivsOnly) {
-    L.push(`| MediaLive → MediaPackage → CloudFront | ${r.ml.playable ? '2160p HEVC rendition, playable' : 'No playable 2160p rendition'} | ${cell(mlEvidence(r))} |`);
-  }
+  L.push(`| MediaLive → MediaPackage → CloudFront | ${r.ml.playable ? '2160p HEVC rendition, playable' : 'No playable 2160p rendition'} | ${cell(mlEvidence(r))} |`);
   L.push('');
   if (r.ivs.cls === 'accepted') {
     L.push('**IVS accepted the 2160p stream, which contradicts the post\'s claim.** What IVS reported is below.', '');
@@ -328,30 +315,26 @@ function render(r: ReportInputs): string {
   }
   L.push('IVS events are best-effort: a missing event doesn\'t by itself mean IVS accepted the stream.', '');
 
-  if (!r.ivsOnly) {
-    L.push('## MediaLive', '');
-    if (r.variants) {
-      L.push('Renditions in the std playlist:', '', '| Resolution | Codecs | Bandwidth | URI |', '|---|---|---|---|');
-      for (const v of r.variants) {
-        L.push(`| ${v.width !== undefined ? `${v.width}x${v.height}` : '?'} | ${v.codecs.join(', ')} | ${v.bandwidth ?? '?'} | ${v.uri} |`);
-      }
-      L.push('');
-    } else L.push('The std playlist was not fetched.', '');
-    if (r.segmentUri) L.push(`Segment: \`${r.segmentUri}\` (saved next to this report).`);
-    if (r.probe) {
-      L.push(`FFprobe: ${r.probe.codec ?? '?'} ${r.probe.width ?? '?'}x${r.probe.height ?? '?'}. ` +
-        `Decode: ${r.probe.decodeOk ? 'no errors' : `errors (${(r.probe.decodeError ?? '').split('\n')[0]})`}. ` +
-        `QR: ${r.probe.qrPayload ?? 'none'}.`);
+  L.push('## MediaLive', '');
+  if (r.variants) {
+    L.push('Renditions in the std playlist:', '', '| Resolution | Codecs | Bandwidth | URI |', '|---|---|---|---|');
+    for (const v of r.variants) {
+      L.push(`| ${v.width !== undefined ? `${v.width}x${v.height}` : '?'} | ${v.codecs.join(', ')} | ${v.bandwidth ?? '?'} | ${v.uri} |`);
     }
-    L.push(`Playable: ${r.ml.playable ? 'yes' : `no (${r.ml.failed})`}.`, '');
+    L.push('');
+  } else L.push('The std playlist was not fetched.', '');
+  if (r.segmentUri) L.push(`Segment: \`${r.segmentUri}\` (saved next to this report).`);
+  if (r.probe) {
+    L.push(`FFprobe: ${r.probe.codec ?? '?'} ${r.probe.width ?? '?'}x${r.probe.height ?? '?'}. ` +
+      `Decode: ${r.probe.decodeOk ? 'no errors' : `errors (${(r.probe.decodeError ?? '').split('\n')[0]})`}. ` +
+      `QR: ${r.probe.qrPayload ?? 'none'}.`);
   }
+  L.push(`Playable: ${r.ml.playable ? 'yes' : `no (${r.ml.failed})`}.`, '');
 
   L.push('## Cost', '');
-  if (r.channelRunningMs !== null) {
-    const c = costOfRun(r.channelRunningMs);
-    L.push(`Channel running ${c.minutes.toFixed(1)} min with the 2160p rung: about $${c.dollars.toFixed(2)} at ` +
-      `$${CHANNEL_WITH_RUNG_PER_HOUR.toFixed(2)}/h (MediaLive bills from the start request, so a little more).`);
-  }
+  const c = costOfRun(r.channelRunningMs);
+  L.push(`Channel running ${c.minutes.toFixed(1)} min with the 2160p rung: about $${c.dollars.toFixed(2)} at ` +
+    `$${CHANNEL_WITH_RUNG_PER_HOUR.toFixed(2)}/h (MediaLive bills from the start request, so a little more).`);
   L.push(`IVS: at most ${r.pushSeconds} s of STANDARD input at $2.00/h.`);
   if (r.notes.length) L.push('', '## Notes', '', ...r.notes.map((n) => `- ${n}`));
   return L.join('\n') + '\n';
@@ -362,11 +345,18 @@ const ARN = /arn:aws:[a-z0-9-]+:[a-z0-9-]*:\d{12}:([A-Za-z0-9_+=,.@:\/-]+)/g;
 /** Shorter values aren't treated as secrets: a real stream key is far longer, and "k" would eat words. */
 export const MIN_SECRET_LENGTH = 8;
 
-/** Secrets to <redacted>, ARNs to their resource part, the CloudFront domain to a placeholder. */
+// IVS playback URLs carry the account ID outside any ARN: …/us-east-1.<account>.channel.<id>.m3u8
+const PLAYBACK_ACCOUNT = /\.\d{12}\.channel\./g;
+
+/**
+ * Secrets to <redacted>, ARNs to their resource part, the account ID in IVS playback URLs to <account>,
+ * the CloudFront domain to a placeholder.
+ */
 export function redact(text: string, secrets: readonly string[]): string {
   let out = text;
   for (const s of secrets) if (s.length >= MIN_SECRET_LENGTH) out = out.split(s).join('<redacted>');
   out = out.replace(ARN, (_m, resource: string) => resource.split(/[:/]/).slice(0, 1).concat(resource.split(/[:/]/).slice(-1)).join('/'));
+  out = out.replace(PLAYBACK_ACCOUNT, '.<account>.channel.');
   return out.replace(/[A-Za-z0-9-]+\.cloudfront\.net/g, '<distribution>.cloudfront.net');
 }
 

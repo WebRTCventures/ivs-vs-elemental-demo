@@ -1,9 +1,7 @@
 // Path E, the format ceiling: pushes 2160p to the IVS STANDARD channel and to MediaLive at once,
 // and reports what each did. Every decision is in ceiling.ts; this file only collects the inputs.
 //
-// Usage: scripts/ceiling-check.sh [--ivs-only] [--keep-channel] [SECONDS]   (push length 60-600, default 120)
-//   --ivs-only      spike 1.3: IVS only (no MediaLive preflight, channel or playlist)
-//   --keep-channel  spikes 1.4 and 1.5: don't stop a channel this run started
+// Usage: scripts/ceiling-check.sh [SECONDS]   (push length 60-600, default 120)
 // Needs: the Elemental stack deployed with -c uhdRung=true; IVS_INGEST_URL, IVS_STREAM_KEY
 // (. scripts/ivs-env.sh), MEDIALIVE_INPUT_URL and MEDIALIVE_STREAM_NAME in the environment; ffmpeg
 // and ffprobe on PATH. Region: us-east-1, or LATENCY_DEMO_REGION.
@@ -44,7 +42,7 @@ const POLL_EVERY_MS = 5_000;
 const IVS_SETTLE_MS = 15_000; // time for IVS to close the session after the push
 
 function usage(): never {
-  console.error('usage: ceiling-check.sh [--ivs-only] [--keep-channel] [SECONDS]   (SECONDS 60-600, default 120)');
+  console.error('usage: ceiling-check.sh [SECONDS]   (SECONDS 60-600, default 120)');
   process.exit(2);
 }
 
@@ -91,7 +89,7 @@ if (id.ok) {
 let mlChannelId = '';
 let stdUrl = '';
 let state = '';
-if (id.ok && !args.ivsOnly) {
+if (id.ok) {
   const ch = resourceId(ML_STACK, 'MediaLiveChannel');
   need(ch.ok, `stack ${ML_STACK} not found in ${region}: ${ch.err}`);
   mlChannelId = ch.out;
@@ -132,12 +130,12 @@ let push: ChildProcess | undefined;
 function stopChannelIfOurs(): number | null {
   if (runningFrom === null) return null;
   const until = Date.now();
-  if (startedByUs && !args.keepChannel) channelSh('stop');
+  if (startedByUs) channelSh('stop');
   return until - runningFrom;
 }
 
 process.on('SIGINT', () => {
-  say('interrupted; stopping the push' + (startedByUs && !args.keepChannel ? ' and the channel' : ''));
+  say('interrupted; stopping the push' + (startedByUs ? ' and the channel' : ''));
   push?.kill('SIGINT');
   stopChannelIfOurs();
   console.error(REDEPLOY);
@@ -153,13 +151,11 @@ const fail = (msg: string): never => {
   process.exit(1);
 };
 
-if (!args.ivsOnly) {
-  if (state === 'IDLE') {
-    startedByUs = true;
-    if (!channelSh('start')) fail('the MediaLive channel did not start');
-  }
-  runningFrom = Date.now();
+if (state === 'IDLE') {
+  startedByUs = true;
+  if (!channelSh('start')) fail('the MediaLive channel did not start');
 }
+runningFrom = Date.now();
 
 const startMs = Date.now();
 const startedAtIso = new Date(startMs).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -199,7 +195,6 @@ async function get(url: URL): Promise<{ status: number; body: Buffer } | null> {
 }
 
 async function pollMediaLive(): Promise<void> {
-  if (args.ivsOnly) return;
   await sleep(POLL_FROM_MS);
   const deadline = startMs + pushMs * scale;
   while (Date.now() < deadline && !pushExit) {
@@ -283,12 +278,12 @@ const tee = ivsTeeResult(lines, ivsHost);
 const ivs = classifyIvs(sessions, tee, window);
 const ml = judgeMediaLive(pick, probe, window, fetchProblem);
 const report = buildReport({
-  startedAtIso, window, region, ffmpegVersion, pushSeconds: args.pushSeconds, ivsOnly: args.ivsOnly,
+  startedAtIso, window, region, ffmpegVersion, pushSeconds: args.pushSeconds,
   tee, sessions, ivs, variants, segmentUri, probe, ml,
-  channelRunningMs: channelRunningMs === null ? null : channelRunningMs / scale, notes,
+  channelRunningMs: (channelRunningMs ?? 0) / scale, notes,
 }, secrets);
 writeFileSync(join(runDir, 'report.md'), report);
 console.log(report);
 console.error(`Report: ${join(runDir, 'report.md')}`);
-if (!args.ivsOnly) console.error(REDEPLOY);
-process.exit(args.ivsOnly ? (ivs.cls === 'accepted' || ivs.cls === 'no-evidence' ? 3 : 0) : verdict(ivs, ml).exitCode);
+console.error(REDEPLOY);
+process.exit(verdict(ivs, ml).exitCode);
