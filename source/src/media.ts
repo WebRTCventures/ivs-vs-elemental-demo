@@ -44,6 +44,7 @@ export interface StreamInfo {
   channels?: number;
   nb_read_packets?: string;
   has_b_frames?: number;
+  level?: number; // H.264: 51 for level 5.1
 }
 
 export interface RecordingInfo {

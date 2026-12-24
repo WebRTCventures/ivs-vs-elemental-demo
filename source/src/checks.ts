@@ -55,6 +55,21 @@ export function spacingOk(s: SpacingStats, pairTolMs: number, meanTolMs: number)
   );
 }
 
+/**
+ * spacingOk with the per-pair limit applied only from frame `fromFrame` on; the mean still covers every
+ * pair. fromFrame 0 is spacingOk itself. `steady` is the stats the per-pair limit was applied to.
+ */
+export function spacingFrom(
+  samples: Sample[], fromFrame: number, pairTolMs: number, meanTolMs: number,
+): { all: SpacingStats; steady: SpacingStats; ok: boolean } {
+  const all = spacingStats(samples);
+  const steady = fromFrame > 0 ? spacingStats(samples.filter((x) => x.frame >= fromFrame)) : all;
+  const ok =
+    all.pairs > 0 && Math.abs(all.mean - FRAME_INTERVAL_MS) <= meanTolMs &&
+    steady.pairs > 0 && steady.min >= FRAME_INTERVAL_MS - pairTolMs && steady.max <= FRAME_INTERVAL_MS + pairTolMs;
+  return { all, steady, ok };
+}
+
 /** True if the keyframes are exactly the multiples of gop below frameCount. */
 export function keyframesOk(keyframeIndices: number[], frameCount: number, gop: number): boolean {
   const expected = Math.ceil(frameCount / gop);
