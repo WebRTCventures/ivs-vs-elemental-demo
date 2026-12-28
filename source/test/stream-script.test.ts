@@ -394,3 +394,76 @@ describe('--stage usage errors', () => {
     expect(r.argv).toBeNull();
   });
 });
+
+// --- --uhd (path E) -------------------------------------------------------------------------------
+
+const UHD_ENCODE = [
+  '-c:v', 'libx264', '-profile:v', 'main', '-level:v', '5.1', '-preset', 'veryfast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
+  '-b:v', '8M', '-minrate', '8M', '-maxrate', '8M', '-bufsize', '8M', '-x264-params', 'nal-hrd=cbr',
+  '-g', '30', '-keyint_min', '30', '-sc_threshold', '0',
+  '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-flags', '+global_header',
+];
+const SCALE = '[v]scale=3840:2160:flags=neighbor[vuhd]';
+
+describe('live --uhd', () => {
+  const r = run(['live', '--uhd'], GOOD_LIVE);
+  const argv = r.argv ?? [];
+
+  it('sends one 2160p encode, 8 Mbps CBR at level 5.1, to the same tee as live', () => {
+    expect(r.status).toBe(0);
+    const tee = run(['live'], GOOD_LIVE).argv!.at(-1);
+    expect(argv.slice(HEAD.length + 1)).toEqual(['-map', '[vuhd]', '-map', '[a]', ...UHD_ENCODE, '-f', 'tee', tee]);
+  });
+
+  it('the filtergraph is filter.txt plus the 2x nearest-neighbor scale', () => {
+    const filter = readFileSync(fileURLToPath(new URL('../filter.txt', import.meta.url)), 'utf8');
+    expect(argv[argv.indexOf('-/filter_complex') + 1]).toMatch(/^\/dev\/fd\/\d+$/);
+    expect(r.graph).toBe(`${filter};\n${SCALE}\n`);
+  });
+
+  it('says 2160p and redacts both keys in its status line and in FFmpeg\'s stderr', () => {
+    expect(r.out).toContain(
+      'Streaming 2160p to rtmps://example.global-contribute.live-video.net:443/app/<redacted> and rtmp://203.0.113.10:1935/live/<redacted> (Ctrl-C to stop)',
+    );
+    expect(r.out).toContain("Slave '[f=flv:onfail=ignore:flvflags=no_duration_filesize]rtmps://example.global-contribute.live-video.net:443/app/<redacted>");
+    expectNoKeys(r);
+  });
+
+  it('needs the same four variables as live, and no stage ones', () => {
+    const bad = run(['live', '--uhd'], { IVS_INGEST_URL: GOOD_LIVE.IVS_INGEST_URL });
+    expect(bad.status).toBe(1);
+    for (const v of ['IVS_STREAM_KEY', 'MEDIALIVE_INPUT_URL', 'MEDIALIVE_STREAM_NAME']) expect(bad.out).toContain(`${v} is not set`);
+    expect(bad.out).not.toContain('IVS_STAGE');
+    expect(bad.argv).toBeNull();
+  });
+
+  it('the preset is fixed: UHD_PRESET no longer changes it', () => {
+    expect(run(['live', '--uhd'], { ...GOOD_LIVE, UHD_PRESET: 'ultrafast' }).argv).toEqual(argv);
+  });
+});
+
+describe('local --uhd', () => {
+  it('records SECS seconds of the same encode to OUT', () => {
+    const out = join(dir, 'uhd.mp4');
+    const r = run(['local', '--uhd', out, '5']);
+    expect(r.status).toBe(0);
+    expect(r.out).toContain(`Recording 5s of 2160p to ${out}`);
+    expect(r.argv!.slice(HEAD.length + 1)).toEqual([
+      '-map', '[vuhd]', '-map', '[a]', ...UHD_ENCODE, '-t', '5', '-metadata', 'creation_time=now', '-f', 'tee', `[f=mp4:movflags=+faststart]${out}`,
+    ]);
+  });
+
+  it('--uhd may come before or after the other arguments', () => {
+    const out = join(dir, 'uhd-order.mp4');
+    expect(run(['local', out, '--uhd', '5']).argv).toEqual(run(['local', '--uhd', out, '5']).argv);
+  });
+});
+
+describe('--uhd usage errors', () => {
+  it.each([[['live', '--uhd', '--stage']], [['local', '--stage', '--uhd']], [['check', '--uhd']]])('%j: usage, exit 2, no encode', (args) => {
+    const r = run(args, GOOD_STAGE);
+    expect(r.status).toBe(2);
+    expect(r.out).toMatch(/Usage:/);
+    expect(r.argv).toBeNull();
+  });
+});

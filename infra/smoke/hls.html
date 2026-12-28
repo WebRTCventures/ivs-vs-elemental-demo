@@ -1,7 +1,9 @@
 <!doctype html>
 <!-- Smoke test for paths B and C: plays a CloudFront URL in hls.js and shows the player's own latency estimate.
      Serve with `node infra/smoke/serve.mjs`, then open
-     http://127.0.0.1:8080/hls.html?url=<LlPlaybackUrl>&mode=ll   (path B) or ?url=<StdPlaybackUrl> (path C). -->
+     http://127.0.0.1:8080/hls.html?url=<LlPlaybackUrl>&mode=ll   (path B) or ?url=<StdPlaybackUrl> (path C).
+     Add &height=2160 to hold one rendition instead of letting hls.js pick. Path E needs it: hls.js's
+     ABR stayed on 1080p, because the 2160p HEVC rung's BANDWIDTH is above its estimate. -->
 <meta charset="utf-8">
 <title>latency-demo: hls.js smoke test</title>
 <style>body{font:14px monospace;margin:16px} video{width:960px;display:block;background:#000}</style>
@@ -13,6 +15,8 @@
   const params = new URLSearchParams(location.search);
   const url = params.get('url');
   const mode = params.get('mode') === 'll' ? 'll' : 'std'; // ll: path B, std: path C
+  const height = Number(params.get('height')) || 0; // 0: hls.js picks the rendition
+  let note = '';
   if (!url) {
     status.textContent = 'Add ?url=<LlPlaybackUrl or StdPlaybackUrl>&mode=ll|std (latency-demo-elemental outputs)';
   } else if (!Hls.isSupported()) {
@@ -20,6 +24,14 @@
   } else {
     // Path B states low-latency mode; path C takes hls.js defaults (which also enable it, with no effect on plain HLS).
     const hls = new Hls(mode === 'll' ? { lowLatencyMode: true } : {});
+    window.hls = hls; // for the DevTools console
+    if (height) {
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        const i = hls.levels.findIndex((l) => l.height === height);
+        if (i < 0) note = `  (no ${height}p rendition in this playlist)`;
+        else hls.currentLevel = i;
+      });
+    }
     hls.loadSource(url);
     hls.attachMedia(document.getElementById('video'));
     // `now` is this machine's UTC time in the burned-in clock's format, so a screenshot shows the real
@@ -30,7 +42,7 @@
       status.textContent =
         `now ${new Date().toISOString().slice(11, 23)} UTC  ` +
         `mode ${mode}  lowLatencyMode ${hls.config.lowLatencyMode}  live latency ${hls.latency.toFixed(2)} s  ` +
-        `rendition ${level ? level.height + 'p' : '?'}  hls.js ${Hls.version}`;
+        `rendition ${level ? level.height + 'p' : '?'}  hls.js ${Hls.version}${note}`;
     }, 1000);
   }
 </script>

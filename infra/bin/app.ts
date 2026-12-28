@@ -13,4 +13,4 @@ const env = {
 tagDemo(app); // every resource in every stack gets the demo tags
 
 new IvsStack(app, 'latency-demo-ivs', { env }); // path A
-new ElementalStack(app, 'latency-demo-elemental', { env }); // paths B and C: needs -c myPublicIp=<ip>/32
+new ElementalStack(app, 'latency-demo-elemental', { env }); // paths B and C: needs -c myPublicIp=<ip>/32; path E: [-c uhdRung=true]

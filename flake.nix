@@ -17,6 +17,7 @@
             pkgs.nodejs_22 # ships npm
             pkgs.bashInteractive # bash 5 for $EPOCHREALTIME (macOS ships bash 3.2)
             pkgs.awscli2 # AWS CLI v2: cdk deploy credentials, infra/scripts/ivs-env.sh and ivs-health.sh
+            pkgs.jq # reading EventBridge events from CloudWatch Logs by hand (format-ceiling spike 1.3)
           ];
           # drawtext uses font=DejaVu Sans Mono; pin it so the clock renders the same everywhere.
           FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };

@@ -6,6 +6,7 @@ import * as medialive from 'aws-cdk-lib/aws-medialive';
 import * as mediapackage from 'aws-cdk-lib/aws-mediapackagev2';
 import type { Construct } from 'constructs';
 import { parsePublicIp, PUBLIC_IP_CONTEXT } from './public-ip.js';
+import { parseUhdFlag, UHD_CONTEXT, UHD_INPUT, UHD_RUNG, UHD_WARNING } from './uhd-rung.js';
 
 const NAME = 'latency-demo-elemental';
 const GROUP = 'latency-demo'; // MediaPackage channel group and channel name
@@ -19,6 +20,41 @@ const LADDER = [
   { name: '480p', width: 854, height: 480, bitrate: 1_200_000 },
 ];
 
+/** One AVC rung's video description. */
+const avcDescription = (r: (typeof LADDER)[number]): medialive.CfnChannel.VideoDescriptionProperty => ({
+  name: r.name,
+  width: r.width,
+  height: r.height,
+  codecSettings: {
+    h264Settings: {
+      profile: 'MAIN',
+      rateControlMode: 'CBR',
+      qualityLevel: 'STANDARD_QUALITY', // the price tier: ENHANCED_QUALITY costs 3x per output
+      bitrate: r.bitrate,
+      framerateControl: 'SPECIFIED',
+      framerateNumerator: 30,
+      framerateDenominator: 1,
+      gopSize: 1, // 1 s GOP...
+      gopSizeUnits: 'SECONDS',
+      gopClosedCadence: 1, // ...every one closed, so every 1 s segment starts on a keyframe
+      sceneChangeDetect: 'DISABLED', // no extra keyframes on cuts
+    },
+  },
+});
+
+/** One HLS output: a video description plus the shared AAC encode. */
+const hlsOutput = (name: string): medialive.CfnChannel.OutputProperty => ({
+  outputName: name,
+  videoDescriptionName: name,
+  audioDescriptionNames: ['aac'], // one AAC encode, muxed into every rendition
+  outputSettings: {
+    hlsOutputSettings: {
+      nameModifier: `_${name}`,
+      hlsSettings: { standardHlsSettings: { m3U8Settings: {} } },
+    },
+  },
+});
+
 /** Paths B and C: MediaLive -> MediaPackage v2 (LL-HLS 1 s and HLS 6 s) -> CloudFront. */
 export class ElementalStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
@@ -31,6 +67,16 @@ export class ElementalStack extends Stack {
     } catch (e) {
       Annotations.of(this).addError((e as Error).message);
     }
+
+    // Path E: -c uhdRung=true adds a 2160p HEVC rung (and a UHD input spec). Off by default: it's
+    // the most expensive thing in the demo, so synth and deploy say what it costs.
+    let uhd = false;
+    try {
+      uhd = parseUhdFlag(this.node.tryGetContext(UHD_CONTEXT));
+    } catch (e) {
+      Annotations.of(this).addError((e as Error).message);
+    }
+    if (uhd) Annotations.of(this).addWarningV2('latency-demo:uhd-rung-cost', UHD_WARNING);
 
     // --- MediaPackage v2: one channel, two endpoints ------------------------------------------
     const group = new mediapackage.CfnChannelGroup(this, 'ChannelGroup', { channelGroupName: GROUP });
@@ -85,7 +131,7 @@ export class ElementalStack extends Stack {
       name: NAME,
       channelClass: 'SINGLE_PIPELINE', // one encoder, no redundancy (and half the price)
       roleArn: role.roleArn,
-      inputSpecification: { codec: 'AVC', resolution: 'HD', maximumBitrate: 'MAX_10_MBPS' },
+      inputSpecification: uhd ? UHD_INPUT : { codec: 'AVC', resolution: 'HD', maximumBitrate: 'MAX_10_MBPS' },
       inputAttachments: [{
         inputId: input.ref,
         inputAttachmentName: 'rtmp',
@@ -106,26 +152,7 @@ export class ElementalStack extends Stack {
             aacSettings: { profile: 'LC', codingMode: 'CODING_MODE_2_0', bitrate: 128_000, sampleRate: 48_000 },
           },
         }],
-        videoDescriptions: LADDER.map((r) => ({
-          name: r.name,
-          width: r.width,
-          height: r.height,
-          codecSettings: {
-            h264Settings: {
-              profile: 'MAIN',
-              rateControlMode: 'CBR',
-              qualityLevel: 'STANDARD_QUALITY', // the price tier: ENHANCED_QUALITY costs 3x per output
-              bitrate: r.bitrate,
-              framerateControl: 'SPECIFIED',
-              framerateNumerator: 30,
-              framerateDenominator: 1,
-              gopSize: 1, // 1 s GOP...
-              gopSizeUnits: 'SECONDS',
-              gopClosedCadence: 1, // ...every one closed, so every 1 s segment starts on a keyframe
-              sceneChangeDetect: 'DISABLED', // no extra keyframes on cuts
-            },
-          },
-        })),
+        videoDescriptions: [...LADDER.map(avcDescription), ...(uhd ? [UHD_RUNG] : [])],
         outputGroups: [{
           name: 'mediapackage',
           outputGroupSettings: {
@@ -146,17 +173,7 @@ export class ElementalStack extends Stack {
               programDateTimePeriod: 1,
             },
           },
-          outputs: LADDER.map((r) => ({
-            outputName: r.name,
-            videoDescriptionName: r.name,
-            audioDescriptionNames: ['aac'], // one AAC encode, muxed into every rendition
-            outputSettings: {
-              hlsOutputSettings: {
-                nameModifier: `_${r.name}`,
-                hlsSettings: { standardHlsSettings: { m3U8Settings: {} } },
-              },
-            },
-          })),
+          outputs: [...LADDER.map((r) => hlsOutput(r.name)), ...(uhd ? [hlsOutput(UHD_RUNG.name)] : [])],
         }],
       },
     });

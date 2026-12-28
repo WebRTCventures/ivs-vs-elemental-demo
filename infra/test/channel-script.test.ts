@@ -66,6 +66,27 @@ describe('channel scripts', () => {
     expect(called(r.calls, 'medialive stop-channel')).toBe(false);
   });
 
+  test('start with the 2160p rung: the cost warning on stderr', () => {
+    const r = run('start-channel.sh', [], { STUB_STATE: 'IDLE', STUB_UHD: '1' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toContain('Warning: the channel has the 2160p HEVC rung (uhdRung=true): about $8.64/h while it runs.');
+    expect(r.stderr).toContain('Redeploy without -c uhdRung=true');
+    expect(r.stdout).not.toContain('2160p');
+  });
+
+  test('start without the rung: no warning', () => {
+    const r = run('start-channel.sh', [], { STUB_STATE: 'IDLE', STUB_UHD: '0' });
+    expect(r.status).toBe(0);
+    expect(r.stderr).not.toContain('2160p');
+  });
+
+  test.each([['1', 5], ['0', 4]])('stop with STUB_UHD=%s: the idle cost counts %i outputs', (uhd, n) => {
+    const r = run('stop-channel.sh', [], { STUB_STATE: 'RUNNING', STUB_UHD: uhd });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain(`per input and per output (${n} here)`);
+    expect(r.stderr).not.toContain('Warning');
+  });
+
   test('LATENCY_DEMO_REGION is used for every call', () => {
     const r = run('start-channel.sh', [], { STUB_STATE: 'RUNNING', LATENCY_DEMO_REGION: 'eu-west-1' });
     expect(r.calls.length).toBeGreaterThan(0);

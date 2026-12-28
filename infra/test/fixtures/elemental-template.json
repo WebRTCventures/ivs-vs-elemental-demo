@@ -1,0 +1,715 @@
+{
+ "Outputs": {
+  "LlPlaybackUrl": {
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      "https://",
+      {
+       "Fn::GetAtt": [
+        "Distribution830FAC52",
+        "DomainName"
+       ]
+      },
+      "/out/v1/latency-demo/latency-demo/ll/index.m3u8"
+     ]
+    ]
+   }
+  },
+  "MediaLiveInputUrl": {
+   "Value": {
+    "Fn::Select": [
+     0,
+     {
+      "Fn::Split": [
+       "/latency-demo",
+       {
+        "Fn::Select": [
+         0,
+         {
+          "Fn::GetAtt": [
+           "MediaLiveInput",
+           "Destinations"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "MediaLiveStreamName": {
+   "Value": "latency-demo"
+  },
+  "StdPlaybackUrl": {
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      "https://",
+      {
+       "Fn::GetAtt": [
+        "Distribution830FAC52",
+        "DomainName"
+       ]
+      },
+      "/out/v1/latency-demo/latency-demo/std/index.m3u8"
+     ]
+    ]
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]",
+   "Type": "AWS::SSM::Parameter::Value<String>"
+  }
+ },
+ "Resources": {
+  "CachePolicy26D8A535": {
+   "Properties": {
+    "CachePolicyConfig": {
+     "DefaultTTL": 1,
+     "MaxTTL": 1209600,
+     "MinTTL": 0,
+     "Name": "latency-demo-elemental",
+     "ParametersInCacheKeyAndForwardedToOrigin": {
+      "CookiesConfig": {
+       "CookieBehavior": "none"
+      },
+      "EnableAcceptEncodingBrotli": false,
+      "EnableAcceptEncodingGzip": false,
+      "HeadersConfig": {
+       "HeaderBehavior": "whitelist",
+       "Headers": [
+        "Origin"
+       ]
+      },
+      "QueryStringsConfig": {
+       "QueryStringBehavior": "whitelist",
+       "QueryStrings": [
+        "_HLS_msn",
+        "_HLS_part"
+       ]
+      }
+     }
+    }
+   },
+   "Type": "AWS::CloudFront::CachePolicy"
+  },
+  "ChannelGroup": {
+   "Properties": {
+    "ChannelGroupName": "latency-demo",
+    "Tags": [
+     {
+      "Key": "cost-reminder",
+      "Value": "destroy-after-demo"
+     },
+     {
+      "Key": "project",
+      "Value": "latency-demo"
+     }
+    ]
+   },
+   "Type": "AWS::MediaPackageV2::ChannelGroup"
+  },
+  "Distribution830FAC52": {
+   "Properties": {
+    "DistributionConfig": {
+     "DefaultCacheBehavior": {
+      "AllowedMethods": [
+       "GET",
+       "HEAD"
+      ],
+      "CachePolicyId": {
+       "Ref": "CachePolicy26D8A535"
+      },
+      "Compress": false,
+      "TargetOriginId": "latencydemoelementalDistributionOrigin169957934",
+      "ViewerProtocolPolicy": "redirect-to-https"
+     },
+     "Enabled": true,
+     "HttpVersion": "http2",
+     "IPV6Enabled": true,
+     "Origins": [
+      {
+       "CustomOriginConfig": {
+        "OriginProtocolPolicy": "https-only",
+        "OriginReadTimeout": 30,
+        "OriginSSLProtocols": [
+         "TLSv1.2"
+        ]
+       },
+       "DomainName": {
+        "Fn::GetAtt": [
+         "ChannelGroup",
+         "EgressDomain"
+        ]
+       },
+       "Id": "latencydemoelementalDistributionOrigin169957934",
+       "OriginAccessControlId": {
+        "Fn::GetAtt": [
+         "OacADA44096",
+         "Id"
+        ]
+       }
+      }
+     ],
+     "PriceClass": "PriceClass_100"
+    },
+    "Tags": [
+     {
+      "Key": "cost-reminder",
+      "Value": "destroy-after-demo"
+     },
+     {
+      "Key": "project",
+      "Value": "latency-demo"
+     }
+    ]
+   },
+   "Type": "AWS::CloudFront::Distribution"
+  },
+  "InputSecurityGroup": {
+   "Properties": {
+    "Tags": {
+     "cost-reminder": "destroy-after-demo",
+     "project": "latency-demo"
+    },
+    "WhitelistRules": [
+     {
+      "Cidr": "203.0.113.10/32"
+     }
+    ]
+   },
+   "Type": "AWS::MediaLive::InputSecurityGroup"
+  },
+  "LlEndpoint": {
+   "DependsOn": [
+    "PackageChannel"
+   ],
+   "Properties": {
+    "ChannelGroupName": "latency-demo",
+    "ChannelName": "latency-demo",
+    "ContainerType": "CMAF",
+    "LowLatencyHlsManifests": [
+     {
+      "ManifestName": "index",
+      "ManifestWindowSeconds": 60
+     }
+    ],
+    "OriginEndpointName": "ll",
+    "Segment": {
+     "SegmentDurationSeconds": 1
+    },
+    "Tags": [
+     {
+      "Key": "cost-reminder",
+      "Value": "destroy-after-demo"
+     },
+     {
+      "Key": "project",
+      "Value": "latency-demo"
+     }
+    ]
+   },
+   "Type": "AWS::MediaPackageV2::OriginEndpoint"
+  },
+  "LlEndpointPolicy": {
+   "DependsOn": [
+    "LlEndpoint"
+   ],
+   "Properties": {
+    "ChannelGroupName": "latency-demo",
+    "ChannelName": "latency-demo",
+    "OriginEndpointName": "ll",
+    "Policy": {
+     "Statement": [
+      {
+       "Action": "mediapackagev2:GetObject",
+       "Condition": {
+        "StringEquals": {
+         "aws:SourceArn": {
+          "Fn::Join": [
+           "",
+           [
+            "arn:",
+            {
+             "Ref": "AWS::Partition"
+            },
+            ":cloudfront::",
+            {
+             "Ref": "AWS::AccountId"
+            },
+            ":distribution/",
+            {
+             "Ref": "Distribution830FAC52"
+            }
+           ]
+          ]
+         }
+        }
+       },
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "cloudfront.amazonaws.com"
+       },
+       "Resource": {
+        "Fn::GetAtt": [
+         "LlEndpoint",
+         "Arn"
+        ]
+       },
+       "Sid": "AllowCloudFrontServicePrincipal"
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Type": "AWS::MediaPackageV2::OriginEndpointPolicy"
+  },
+  "MediaLiveChannel": {
+   "DependsOn": [
+    "MediaLiveRoleDefaultPolicyE1F33973",
+    "MediaLiveRole1149D189"
+   ],
+   "Properties": {
+    "ChannelClass": "SINGLE_PIPELINE",
+    "Destinations": [
+     {
+      "Id": "mediapackage",
+      "Settings": [
+       {
+        "Url": {
+         "Fn::Select": [
+          0,
+          {
+           "Fn::GetAtt": [
+            "PackageChannel",
+            "IngestEndpointUrls"
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "EncoderSettings": {
+     "AudioDescriptions": [
+      {
+       "AudioSelectorName": "audio",
+       "CodecSettings": {
+        "AacSettings": {
+         "Bitrate": 128000,
+         "CodingMode": "CODING_MODE_2_0",
+         "Profile": "LC",
+         "SampleRate": 48000
+        }
+       },
+       "Name": "aac"
+      }
+     ],
+     "OutputGroups": [
+      {
+       "Name": "mediapackage",
+       "OutputGroupSettings": {
+        "HlsGroupSettings": {
+         "Destination": {
+          "DestinationRefId": "mediapackage"
+         },
+         "HlsCdnSettings": {
+          "HlsBasicPutSettings": {
+           "ConnectionRetryInterval": 1,
+           "FilecacheDuration": 1,
+           "NumRetries": 10,
+           "RestartDelay": 15
+          }
+         },
+         "MinSegmentLength": 1,
+         "Mode": "LIVE",
+         "ProgramDateTime": "INCLUDE",
+         "ProgramDateTimePeriod": 1,
+         "SegmentLength": 1
+        }
+       },
+       "Outputs": [
+        {
+         "AudioDescriptionNames": [
+          "aac"
+         ],
+         "OutputName": "1080p",
+         "OutputSettings": {
+          "HlsOutputSettings": {
+           "HlsSettings": {
+            "StandardHlsSettings": {
+             "M3u8Settings": {}
+            }
+           },
+           "NameModifier": "_1080p"
+          }
+         },
+         "VideoDescriptionName": "1080p"
+        },
+        {
+         "AudioDescriptionNames": [
+          "aac"
+         ],
+         "OutputName": "720p",
+         "OutputSettings": {
+          "HlsOutputSettings": {
+           "HlsSettings": {
+            "StandardHlsSettings": {
+             "M3u8Settings": {}
+            }
+           },
+           "NameModifier": "_720p"
+          }
+         },
+         "VideoDescriptionName": "720p"
+        },
+        {
+         "AudioDescriptionNames": [
+          "aac"
+         ],
+         "OutputName": "480p",
+         "OutputSettings": {
+          "HlsOutputSettings": {
+           "HlsSettings": {
+            "StandardHlsSettings": {
+             "M3u8Settings": {}
+            }
+           },
+           "NameModifier": "_480p"
+          }
+         },
+         "VideoDescriptionName": "480p"
+        }
+       ]
+      }
+     ],
+     "ThumbnailConfiguration": {
+      "State": "DISABLED"
+     },
+     "TimecodeConfig": {
+      "Source": "SYSTEMCLOCK"
+     },
+     "VideoDescriptions": [
+      {
+       "CodecSettings": {
+        "H264Settings": {
+         "Bitrate": 5000000,
+         "FramerateControl": "SPECIFIED",
+         "FramerateDenominator": 1,
+         "FramerateNumerator": 30,
+         "GopClosedCadence": 1,
+         "GopSize": 1,
+         "GopSizeUnits": "SECONDS",
+         "Profile": "MAIN",
+         "QualityLevel": "STANDARD_QUALITY",
+         "RateControlMode": "CBR",
+         "SceneChangeDetect": "DISABLED"
+        }
+       },
+       "Height": 1080,
+       "Name": "1080p",
+       "Width": 1920
+      },
+      {
+       "CodecSettings": {
+        "H264Settings": {
+         "Bitrate": 3000000,
+         "FramerateControl": "SPECIFIED",
+         "FramerateDenominator": 1,
+         "FramerateNumerator": 30,
+         "GopClosedCadence": 1,
+         "GopSize": 1,
+         "GopSizeUnits": "SECONDS",
+         "Profile": "MAIN",
+         "QualityLevel": "STANDARD_QUALITY",
+         "RateControlMode": "CBR",
+         "SceneChangeDetect": "DISABLED"
+        }
+       },
+       "Height": 720,
+       "Name": "720p",
+       "Width": 1280
+      },
+      {
+       "CodecSettings": {
+        "H264Settings": {
+         "Bitrate": 1200000,
+         "FramerateControl": "SPECIFIED",
+         "FramerateDenominator": 1,
+         "FramerateNumerator": 30,
+         "GopClosedCadence": 1,
+         "GopSize": 1,
+         "GopSizeUnits": "SECONDS",
+         "Profile": "MAIN",
+         "QualityLevel": "STANDARD_QUALITY",
+         "RateControlMode": "CBR",
+         "SceneChangeDetect": "DISABLED"
+        }
+       },
+       "Height": 480,
+       "Name": "480p",
+       "Width": 854
+      }
+     ]
+    },
+    "InputAttachments": [
+     {
+      "InputAttachmentName": "rtmp",
+      "InputId": {
+       "Ref": "MediaLiveInput"
+      },
+      "InputSettings": {
+       "AudioSelectors": [
+        {
+         "Name": "audio"
+        }
+       ]
+      }
+     }
+    ],
+    "InputSpecification": {
+     "Codec": "AVC",
+     "MaximumBitrate": "MAX_10_MBPS",
+     "Resolution": "HD"
+    },
+    "Name": "latency-demo-elemental",
+    "RoleArn": {
+     "Fn::GetAtt": [
+      "MediaLiveRole1149D189",
+      "Arn"
+     ]
+    },
+    "Tags": {
+     "cost-reminder": "destroy-after-demo",
+     "project": "latency-demo"
+    }
+   },
+   "Type": "AWS::MediaLive::Channel"
+  },
+  "MediaLiveInput": {
+   "Properties": {
+    "Destinations": [
+     {
+      "StreamName": "live/latency-demo"
+     }
+    ],
+    "InputSecurityGroups": [
+     {
+      "Ref": "InputSecurityGroup"
+     }
+    ],
+    "Name": "latency-demo-elemental",
+    "Tags": {
+     "cost-reminder": "destroy-after-demo",
+     "project": "latency-demo"
+    },
+    "Type": "RTMP_PUSH"
+   },
+   "Type": "AWS::MediaLive::Input"
+  },
+  "MediaLiveRole1149D189": {
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "medialive.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "Tags": [
+     {
+      "Key": "cost-reminder",
+      "Value": "destroy-after-demo"
+     },
+     {
+      "Key": "project",
+      "Value": "latency-demo"
+     }
+    ]
+   },
+   "Type": "AWS::IAM::Role"
+  },
+  "MediaLiveRoleDefaultPolicyE1F33973": {
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "mediapackagev2:PutObject",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "PackageChannel",
+         "Arn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "MediaLiveRoleDefaultPolicyE1F33973",
+    "Roles": [
+     {
+      "Ref": "MediaLiveRole1149D189"
+     }
+    ]
+   },
+   "Type": "AWS::IAM::Policy"
+  },
+  "OacADA44096": {
+   "Properties": {
+    "OriginAccessControlConfig": {
+     "Name": "latencydemoelementalOac14A3DBC4",
+     "OriginAccessControlOriginType": "mediapackagev2",
+     "SigningBehavior": "always",
+     "SigningProtocol": "sigv4"
+    }
+   },
+   "Type": "AWS::CloudFront::OriginAccessControl"
+  },
+  "PackageChannel": {
+   "DependsOn": [
+    "ChannelGroup"
+   ],
+   "Properties": {
+    "ChannelGroupName": "latency-demo",
+    "ChannelName": "latency-demo",
+    "InputType": "HLS",
+    "Tags": [
+     {
+      "Key": "cost-reminder",
+      "Value": "destroy-after-demo"
+     },
+     {
+      "Key": "project",
+      "Value": "latency-demo"
+     }
+    ]
+   },
+   "Type": "AWS::MediaPackageV2::Channel"
+  },
+  "StdEndpoint": {
+   "DependsOn": [
+    "PackageChannel"
+   ],
+   "Properties": {
+    "ChannelGroupName": "latency-demo",
+    "ChannelName": "latency-demo",
+    "ContainerType": "CMAF",
+    "HlsManifests": [
+     {
+      "ManifestName": "index",
+      "ManifestWindowSeconds": 60
+     }
+    ],
+    "OriginEndpointName": "std",
+    "Segment": {
+     "SegmentDurationSeconds": 6
+    },
+    "Tags": [
+     {
+      "Key": "cost-reminder",
+      "Value": "destroy-after-demo"
+     },
+     {
+      "Key": "project",
+      "Value": "latency-demo"
+     }
+    ]
+   },
+   "Type": "AWS::MediaPackageV2::OriginEndpoint"
+  },
+  "StdEndpointPolicy": {
+   "DependsOn": [
+    "StdEndpoint"
+   ],
+   "Properties": {
+    "ChannelGroupName": "latency-demo",
+    "ChannelName": "latency-demo",
+    "OriginEndpointName": "std",
+    "Policy": {
+     "Statement": [
+      {
+       "Action": "mediapackagev2:GetObject",
+       "Condition": {
+        "StringEquals": {
+         "aws:SourceArn": {
+          "Fn::Join": [
+           "",
+           [
+            "arn:",
+            {
+             "Ref": "AWS::Partition"
+            },
+            ":cloudfront::",
+            {
+             "Ref": "AWS::AccountId"
+            },
+            ":distribution/",
+            {
+             "Ref": "Distribution830FAC52"
+            }
+           ]
+          ]
+         }
+        }
+       },
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "cloudfront.amazonaws.com"
+       },
+       "Resource": {
+        "Fn::GetAtt": [
+         "StdEndpoint",
+         "Arn"
+        ]
+       },
+       "Sid": "AllowCloudFrontServicePrincipal"
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Type": "AWS::MediaPackageV2::OriginEndpointPolicy"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}
