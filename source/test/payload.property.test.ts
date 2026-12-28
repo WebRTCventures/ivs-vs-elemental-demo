@@ -30,8 +30,7 @@ const notThirteenDigits = fc
   .filter((s) => !/^[0-9]{13}$/.test(s));
 
 describe('QR payload parsing', () => {
-  // Feature: latency-test-source, Property 1: Format then parse returns the original value
-  it('Property 1: format then parse returns the original value', () => {
+  it('format then parse returns the original value', () => {
     fc.assert(
       fc.property(epochMs, skew, (ms, s) => {
         const text = formatPayload(ms);
@@ -42,8 +41,7 @@ describe('QR payload parsing', () => {
     );
   });
 
-  // Feature: latency-test-source, Property 2: Text that isn't exactly 13 ASCII digits is rejected as not-a-number, without throwing
-  it('Property 2: text that is not exactly 13 ASCII digits is rejected as not-a-number, without throwing', () => {
+  it('text that is not exactly 13 ASCII digits is rejected as not-a-number, without throwing', () => {
     fc.assert(
       fc.property(notThirteenDigits, anyRef, skew, (text, ref, s) => {
         expect(parsePayload(text, ref, s)).toEqual({ ok: false, reason: 'not-a-number' });
@@ -52,8 +50,7 @@ describe('QR payload parsing', () => {
     );
   });
 
-  // Feature: latency-test-source, Property 3: A valid number too far from the reference is rejected as out-of-range
-  it('Property 3: a valid number too far from the reference is rejected as out-of-range', () => {
+  it('a valid number too far from the reference is rejected as out-of-range', () => {
     fc.assert(
       fc.property(
         epochMs,
@@ -69,8 +66,7 @@ describe('QR payload parsing', () => {
     );
   });
 
-  // Feature: latency-test-source, Property 4: A valid number within the skew is accepted (inclusive bound)
-  it('Property 4: a valid number within the skew is accepted (inclusive bound)', () => {
+  it('a valid number within the skew is accepted (inclusive bound)', () => {
     const skewAndOffset = skew.chain((s) =>
       fc.tuple(fc.constant(s), fc.oneof(fc.constantFrom(s, -s), fc.integer({ min: -s, max: s }))),
     );

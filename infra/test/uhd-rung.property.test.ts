@@ -4,8 +4,7 @@ import { parseUhdFlag } from '../lib/uhd-rung.js';
 
 const ACCEPTED = new Map<unknown, boolean>([[undefined, false], [false, false], ['false', false], [true, true], ['true', true]]);
 
-// Feature: format-ceiling-check, Property 6: The flag parser accepts exactly four values
-test('Property 6: the flag parser accepts exactly four values', () => {
+test('the flag parser accepts exactly four values', () => {
   for (const [value, want] of ACCEPTED) expect(parseUhdFlag(value)).toBe(want);
   const other = fc
     .oneof(

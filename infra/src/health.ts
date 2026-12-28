@@ -25,7 +25,7 @@ export interface HealthOptions {
 }
 export interface HealthReport { lines: string[]; disconnects: string[]; ok: boolean }
 
-/** A Disconnect_Event: anything that means IVS stopped getting (or rejected) the stream. */
+/** A disconnect event: anything that means IVS stopped getting (or rejected) the stream. */
 export function isDisconnectEvent(e: StreamEvent): boolean {
   if (e.name === 'Starvation Start' || e.name === 'Stream Failure') return true;
   return e.type === 'IVS Limit Breach' && (e.name === 'Ingest Bitrate' || e.name === 'Ingest Resolution');

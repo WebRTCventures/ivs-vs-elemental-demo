@@ -30,7 +30,7 @@ const runId = makeRunId();
 const csvPath = resolve(opt.out, `${runId}.csv`);
 const playwrightVersion = checkPlaywrightVersion(fail);
 const config = readConfig(opt.config, fail);
-// Arm D joins the stage with a Subscribe_Token that has to outlive the whole Run.
+// Arm D joins the stage with a subscribe token that has to outlive the whole Run.
 const hasStage = config.arms.some((a) => a.player === 'stage');
 const minutes = tokenMinutes(opt.startTimeoutS, opt.settleS, opt.durationS);
 if (hasStage && minutes === null) {
@@ -72,7 +72,7 @@ let sampling = false;
 let exitCode = 0;
 
 try {
-  // --- 3. Start: every arm playing, then the Settle_Period -----------------------------------------
+  // --- 3. Start: every arm playing, then the settle period -----------------------------------------
   console.log(`waiting up to ${opt.startTimeoutS} s for ${arms.join(', ')} to play`);
   const state = await waitForPlaying(page, arms, opt.startTimeoutS);
   const tiles = await tileRects(page); // fixed for the whole Run

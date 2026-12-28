@@ -7,8 +7,7 @@ import { RUNS, garbage, height, inRange, outOfRange, refOffset, tCapture } from 
 const base = { runId: '20261218T153000Z', arm: 'A', playerReportedMs: null, renditionHeight: null };
 
 describe('samples', () => {
-  // Feature: latency-harness, Property 1: Latency is the reference clock minus the frame for every decoded sample
-  it('Property 1: latency is the reference clock minus the frame for every decoded sample', () => {
+  it('latency is the reference clock minus the frame for every decoded sample', () => {
     fc.assert(
       fc.property(tCapture, refOffset, inRange, height, (c, e, d, h) => {
         const tRef = refTime(formatPayload(c + e), c);
@@ -23,8 +22,7 @@ describe('samples', () => {
     );
   });
 
-  // Feature: latency-harness, Property 2: A failed decode never has a latency
-  it('Property 2: a failed decode never has a latency, including a Tick without a reference clock', () => {
+  it('a failed decode never has a latency, including a Tick without a reference clock', () => {
     const failing = fc.oneof(
       fc.constant((c: number) => ({ tRef: c, qrText: null })),
       garbage.map((g) => (c: number) => ({ tRef: c, qrText: g })),

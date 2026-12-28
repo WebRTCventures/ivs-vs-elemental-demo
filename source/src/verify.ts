@@ -22,7 +22,7 @@ export interface VerifyOptions {
   pairTolMs?: number; // allowed deviation of one frame-to-frame step from 33.3 ms
   meanTolMs?: number; // allowed deviation of the mean step from 33.3 ms
   clockTolMs?: number; // QR may be 0..clockTolMs after the clock text
-  skewSlackMs?: number; // added to the duration to get Max_Skew around creation_time
+  skewSlackMs?: number; // added to the duration to get the largest allowed distance of a QR time from creation_time
 }
 
 export interface Failure {
@@ -167,7 +167,7 @@ export async function verifyRecording(o: VerifyOptions): Promise<VerifyReport> {
   });
 
   // 7. Order and spacing. At 2160p the clock is read late now and then in the first second, while x264
-  // starts up (spec 6, task 3.3: steps of 72, 36, 10, 33, 16 ms over frames 1-5, in 2 of 4 runs); the
+  // starts up (measured: steps of 72, 36, 10, 33, 16 ms over frames 1-5, in 2 of 4 recordings); the
   // frames themselves stay 33.3 ms apart. So for 'uhd' the per-step limit starts at frame 30. The mean
   // over every step still shows the encode keeps up.
   const bad = firstNonIncreasing(samples);

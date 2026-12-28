@@ -36,8 +36,7 @@ describe('measure options', () => {
 });
 
 describe('tokenMinutes', () => {
-  // Feature: ivs-stage-arm, Property 10: The token outlives the Run, within the script's limit
-  it('Property 10: null exactly past 720 minutes; otherwise 1..720 minutes that cover the Run plus 5 minutes', () => {
+  it('null exactly past 720 minutes; otherwise 1..720 minutes that cover the Run plus 5 minutes', () => {
     const s = fc.integer({ min: 0, max: 50_000 });
     fc.assert(
       fc.property(s, s, s, (start, settle, duration) => {
@@ -59,7 +58,7 @@ describe('tokenMinutes', () => {
     expect(tokenMinutes(120, 60, 600)).toBe(18);
   });
 
-  it('the Probe (60 s start wait, a minute of probing) gives 7', () => {
+  it('the probe (60 s start wait, a minute of probing) gives 7', () => {
     expect(tokenMinutes(60, 0, 60)).toBe(7);
   });
 

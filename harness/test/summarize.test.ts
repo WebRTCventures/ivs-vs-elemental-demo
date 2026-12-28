@@ -38,7 +38,7 @@ const A_LAT = [1200, 900, 1500, 1100, 1000, 1300, 1400, 950, 1250, 1050];
 // A's player estimates 800..1700 by 100; p50 is the 5th, 1200. Heights 720 720 1080 1080 ... : one switch.
 const run1 = csv('run1.csv', R1, {}, [
   ...A_LAT.map((l, i) => ok(R1, 'A', i, l, 800 + i * 100, i < 2 ? 720 : 1080)),
-  ...A_LAT.map((_, i) => failed(R1, 'B', i, 480)), // B: only Failed_Samples
+  ...A_LAT.map((_, i) => failed(R1, 'B', i, 480)), // B: only failed samples
   ok(R1, 'C', 0, 25_000, 18_000, 720), failed(R1, 'C', 1, 720), ok(R1, 'C', 2, 27_000, 18_000, 720), ok(R1, 'C', 3, 26_000, 17_900, 720),
 ]);
 // Run 2 starts at 360p after run 1 ended at 1080p: that boundary isn't a switch. Within run 2, 360 360: none.
@@ -51,7 +51,7 @@ describe('npm run summarize', () => {
     expect(r.stdout).toContain('### IVS vs Elemental, low latency');
     expect(r.stdout).toContain('### Reference: Elemental default setup');
     expect(rowOf(r.stdout, 'A: IVS low-latency')).toBe('| A: IVS low-latency | 10 | 1.10 | 1.50 | 0.90 | 1.50 | 1.20 | 0.0% | 1 |');
-    // No Decoded_Samples: latencies n/a, failure rate still shown. Player estimates were empty.
+    // No decoded samples: latencies n/a, failure rate still shown. Player estimates were empty.
     expect(rowOf(r.stdout, 'B: Elemental LL-HLS')).toBe('| B: Elemental LL-HLS | 10 | n/a | n/a | n/a | n/a | n/a | 100.0% | 0 |');
     // C decoded 25 000, 27 000, 26 000 (sorted 25 26 27): p50 = 2nd = 26 000, p95 = 3rd = 27 000. 1 of 4 failed.
     expect(rowOf(r.stdout, 'C: Elemental default HLS (reference)')).toBe(
@@ -157,7 +157,7 @@ describe('npm run summarize', () => {
   const dRows = (run: string) => [...D_LAT.map((l, i) => ok(run, 'D', i, l, '', 720)), failed(run, 'D', 5, 720)];
   const D_ROW = '| D: IVS real-time stage | 6 | 1.00 | 1.04 | 0.95 | 1.04 | n/a | 16.7% | 0 |';
   const REALTIME = '### IVS real-time stage (no Elemental counterpart)';
-  const NOTE = 'Measurement error for D: up to +33 ms (a source frame stays on screen) and -11 ms (one display refresh at 90 Hz); see ivs-stage.md';
+  const NOTE = 'Measurement error for D: up to +33 ms (a source frame stays on screen) and -11 ms (one refresh of the 90 Hz display used for the Runs; npm run probe prints yours)';
 
   test('four arms: A and B compared, C the reference, D in its own table with the error note under it', () => {
     const four = csv('four.csv', R3, { ivs_web_broadcast: '1.43.0' }, [
@@ -206,7 +206,7 @@ describe('npm run summarize', () => {
     expect(r.stdout).not.toContain('real-time');
     expect(r.stdout).not.toContain('Measurement error for D');
     expect(r.stdout).not.toContain('ivs_web_broadcast');
-    // The output ends with the per-run reference table, as in spec 4.
+    // The output ends with the per-run reference table, as it did before arm D.
     expect(r.stdout.trimEnd().split('\n').at(-1)).toMatch(new RegExp(`^\\| ${R1} \\| C: Elemental default HLS \\(reference\\) \\|`));
   });
 });

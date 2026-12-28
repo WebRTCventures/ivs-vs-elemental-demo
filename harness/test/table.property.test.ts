@@ -1,4 +1,4 @@
-// Feature: ivs-stage-arm, Properties 8 and 9: the summary's tables by role, and three-arm output unchanged.
+// The summary's tables by role, and output without arm D unchanged from before D existed.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ARMS } from '../src/arms.js';
@@ -6,7 +6,7 @@ import type { Meta } from '../src/csv.js';
 import { summarize } from '../src/stats.js';
 import { REALTIME_ERROR_NOTE, formatPerRun, formatTables } from '../src/table.js';
 import { RUNS, meta, offsetsArb, sampleOf } from './generators.js';
-import { formatTables as formatTablesSpec4, formatPerRun as formatPerRunSpec4 } from './table-spec4.js';
+import { formatTables as formatTablesBeforeD, formatPerRun as formatPerRunBeforeD } from './table-before-d.js';
 
 const TITLES = {
   comparison: '### IVS vs Elemental, low latency',
@@ -28,8 +28,7 @@ const rowsFor = (arms: string[]) => fc.array(sampleOf(arms), { minLength: arms.l
 const metas = fc.array(meta, { minLength: 1, maxLength: 3 }) as fc.Arbitrary<Meta[]>;
 
 describe('formatTables with arm D', () => {
-  // Feature: ivs-stage-arm, Property 8: Every arm appears in exactly its role's table
-  it('Property 8: every arm present appears once, in its role\'s section; a section exists only if one of its arms is present', () => {
+  it('every arm present appears once, in its role\'s section; a section exists only if one of its arms is present', () => {
     fc.assert(
       fc.property(armSubset.chain((arms) => fc.tuple(fc.constant(arms), rowsFor(arms))), metas, ([, rows], ms) => {
         const out = formatTables(summarize(rows), ms);
@@ -49,20 +48,19 @@ describe('formatTables with arm D', () => {
     );
   });
 
-  // Feature: ivs-stage-arm, Property 9: A Run without arm D summarizes exactly as before
-  it('Property 9: without arm D and ivs_web_broadcast, the output is byte for byte spec 4\'s', () => {
+  it('without arm D and ivs_web_broadcast, the output is byte for byte what it was before arm D', () => {
     const noD = ARMS.filter((a) => a.arm !== 'D').map((a) => a.arm);
     const threeArmMetas = metas.map((ms) => ms.map(({ ivs_web_broadcast: _, ...m }) => m));
     fc.assert(
       fc.property(fc.array(sampleOf(noD), { minLength: 1, maxLength: 60 }), threeArmMetas, offsetsArb, (rows, ms, offsets) => {
         const summaries = summarize(rows);
         const out = formatTables(summaries, ms, offsets);
-        expect(out).toBe(formatTablesSpec4(summaries, ms, offsets));
+        expect(out).toBe(formatTablesBeforeD(summaries, ms, offsets));
         expect(out).not.toContain(TITLES.realtime);
         expect(out).not.toContain(REALTIME_ERROR_NOTE);
         expect(out).not.toContain('ivs_web_broadcast');
         const runs = [...new Set(rows.map((r) => r.runId))].map((runId) => ({ runId, summaries: summarize(rows.filter((r) => r.runId === runId)) }));
-        expect(formatPerRun(runs)).toBe(formatPerRunSpec4(runs));
+        expect(formatPerRun(runs)).toBe(formatPerRunBeforeD(runs));
       }),
       RUNS,
     );

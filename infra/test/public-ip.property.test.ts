@@ -21,8 +21,7 @@ const invalid = fc.oneof(
 );
 const nonString = fc.oneof(fc.integer(), fc.boolean(), fc.constant(null), fc.constant(undefined), fc.object());
 
-// Feature: elemental-latency-stack, Property 1: The IP check accepts exactly IPv4 /32 CIDRs
-test('Property 1: the IP check accepts exactly IPv4 /32 CIDRs', () => {
+test('the IP check accepts exactly IPv4 /32 CIDRs', () => {
   fc.assert(fc.property(ip, (a) => {
       expect(parsePublicIp(`${a}/32`)).toBe(`${a}/32`);
     }), { numRuns: 200 });

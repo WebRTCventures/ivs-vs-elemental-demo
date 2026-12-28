@@ -18,7 +18,7 @@ function config(env: Record<string, string> = {}) {
   const r = spawnSync(process.execPath, [TSX, CLI], {
     cwd: dir,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'], // stdin from /dev/null (spec 2: NixOS bash resets PATH otherwise)
+    stdio: ['ignore', 'pipe', 'pipe'], // stdin from /dev/null (NixOS bash resets PATH otherwise)
     env: {
       ...process.env,
       PATH: `${join(HARNESS, 'test', 'stub')}:${process.env.PATH}`,

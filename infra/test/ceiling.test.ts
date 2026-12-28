@@ -1,5 +1,5 @@
-// Example tests for src/ceiling.ts on what the spikes recorded: the IVS session from spike 1.3, the
-// std playlists with the 2160p rung from spike 1.4, and the FFmpeg tee lines from both.
+// Example tests for src/ceiling.ts on what real 2160p pushes recorded: an IVS session that ended
+// with a resolution limit breach, the std playlists with the 2160p rung, and FFmpeg's tee lines.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -25,11 +25,11 @@ const withoutBreach = (s: StreamSession): StreamSession => ({ ...s, truncatedEve
 
 // FFmpeg's lines, exactly as stream.log had them.
 const ML_REFUSED = "[tee @ 0x5f419a5fc0c0] Slave muxer #1 failed: Connection refused, continuing with 1/2 slaves.";
-const IVS_FAILED = '[tee @ 0x58f145e06080] Slave muxer #0 failed: Broken pipe, continuing with 1/2 slaves.'; // spike 1.4
-const ALL_FAILED = '[tee @ 0x5f419a5fc0c0] All tee outputs failed.'; // spike 1.3, MediaLive at a refused port
+const IVS_FAILED = '[tee @ 0x58f145e06080] Slave muxer #0 failed: Broken pipe, continuing with 1/2 slaves.'; // a real push: IVS dropped the connection
+const ALL_FAILED = '[tee @ 0x5f419a5fc0c0] All tee outputs failed.'; // a real push, with MediaLive at a refused port
 const NO_TEE = { failedAtMs: null, lines: [] };
 
-describe('playlists from spike 1.4', () => {
+describe('playlists from a real 2160p push', () => {
   test('std with the rung: four variants, the 2160p HEVC one picked', () => {
     const vs = parseMasterPlaylist(fixture('std-multivariant-uhd.m3u8'));
     expect(vs.map((v) => `${v.width}x${v.height}`)).toEqual(['1920x1080', '1280x720', '854x480', '3840x2160']);
@@ -39,7 +39,7 @@ describe('playlists from spike 1.4', () => {
     });
   });
 
-  test('std without the rung (spec 3): none', () => {
+  test('std without the rung: none', () => {
     expect(pickUhd(parseMasterPlaylist(fixture('std-multivariant.m3u8')))).toEqual({ kind: 'none' });
   });
 

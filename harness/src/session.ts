@@ -1,4 +1,4 @@
-// What the Measure_Script and the Probe share: preflight, the browser, and waiting until every arm
+// What the measure script and the probe share: preflight, the browser, and waiting until every arm
 // plays. Kept in one place so the two can't drift.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -50,7 +50,7 @@ export function ffmpegVersion(): string {
   return v ?? 'unknown';
 }
 
-/** A Subscribe_Token from infra/scripts/stage-token.sh, kept in memory only. */
+/** A subscribe token from infra/scripts/stage-token.sh, kept in memory only. */
 export function stageToken(minutes: number, fail: (m: string) => never): string {
   const r = spawnSync(`${REPO}infra/scripts/stage-token.sh`, [String(minutes)], {
     encoding: 'utf8',
@@ -112,7 +112,7 @@ export async function openSession(
   opts: { ownSignals?: boolean; stageToken?: string } = {},
 ): Promise<Session> {
   const server = await startServer(0, configPath);
-  // ownSignals: the caller handles Ctrl-C itself (the Measure_Script finishes its Tick first), so
+  // ownSignals: the caller handles Ctrl-C itself (the measure script finishes its Tick first), so
   // Playwright mustn't close the browser on SIGINT/SIGTERM.
   const own = opts.ownSignals ?? false;
   const browser = await chromium.launch({ headless: false, handleSIGINT: !own, handleSIGTERM: !own }).catch(async (e: Error) => {
@@ -183,5 +183,5 @@ export const refRect = (page: Page): Promise<Rect | null> =>
     return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
   });
 
-/** Run_ID: the time in UTC as YYYYMMDDTHHMMSSZ. */
+/** Run ID: the time in UTC as YYYYMMDDTHHMMSSZ. */
 export const makeRunId = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
