@@ -1,5 +1,5 @@
-// A 30-second setup check before a Run, and the tool for the spikes: codecs, playing state,
-// screenshot time, one decode per tile, one saved screenshot. Usage: npm run probe
+// A 30-second setup check before a Run: codecs, playing state, screenshot time, one decode per
+// tile, arm D's paint timing and the display refresh rate, one saved screenshot. Usage: npm run probe
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import type { ArmState } from './players.js';
@@ -36,7 +36,7 @@ const config = readConfig(configPath, fail);
 const ffmpeg = ffmpegVersion();
 await bundle();
 
-// A stage arm needs a Subscribe_Token: the start wait and a minute of probing, plus 5 minutes (7).
+// A stage arm needs a subscribe token: the start wait and a minute of probing, plus 5 minutes (7).
 const stageArm = config.arms.find((a) => a.player === 'stage');
 const token = stageArm ? stageToken(tokenMinutes(START_TIMEOUT_S, 0, 60)!, fail) : undefined;
 const session = await openSession(configPath, fail, { stageToken: token });
@@ -82,7 +82,7 @@ try {
     await page.waitForTimeout(1000);
     const [r2, t2] = await read();
     console.log(`arm ${stageArm.arm} video: readyState ${r1} then ${r2}, currentTime ${t1.toFixed(2)} then ${t2.toFixed(2)} s, 1 s apart`);
-    // Arm D's error terms (spike 13.4): does Chromium paint a WebRTC frame as soon as it arrives?
+    // Arm D's error terms (REALTIME_ERROR_NOTE in table.ts): does Chromium paint a WebRTC frame as soon as it arrives?
     // presentationTime - receiveTime over 100 frames, from requestVideoFrameCallback. A string, so
     // tsx adds no helpers to code that runs in the page.
     const paint = (await page.evaluate(`new Promise((resolve) => {

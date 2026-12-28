@@ -5,8 +5,7 @@ import { qrCrop } from '../src/crop.js';
 import { RUNS } from './generators.js';
 
 describe('QR crop', () => {
-  // Feature: latency-harness, Property 7: The crop holds the whole scaled QR box and stays in the image
-  it('Property 7: the crop holds the whole scaled QR box and stays in the image', () => {
+  it('the crop holds the whole scaled QR box and stays in the image', () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 320, max: 1920 }),

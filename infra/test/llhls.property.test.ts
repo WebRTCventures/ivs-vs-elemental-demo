@@ -12,8 +12,7 @@ const shape: fc.Arbitrary<PlaylistShape> = fc
   })
   .chain((s) => fc.integer({ min: 0, max: s.partsPerSegment - 1 }).map((trailingParts) => ({ ...s, trailingParts })));
 
-// Feature: elemental-latency-stack, Property 2: The next part is the first one the playlist doesn't list
-test("Property 2: the next part is the first one the playlist doesn't list", () => {
+test("the next part is the first one the playlist doesn't list", () => {
   fc.assert(
     fc.property(shape, (s) => {
       const p = parseMediaPlaylist(render(s));
@@ -28,8 +27,7 @@ test("Property 2: the next part is the first one the playlist doesn't list", () 
   );
 });
 
-// Feature: elemental-latency-stack, Property 3: Parsing a rendered playlist returns what was rendered
-test('Property 3: parsing a rendered playlist returns what was rendered', () => {
+test('parsing a rendered playlist returns what was rendered', () => {
   fc.assert(
     fc.property(shape, fc.boolean(), (s, ll) => {
       const shaped = ll ? s : { ...s, partTarget: undefined, trailingParts: 0 };
@@ -55,8 +53,7 @@ const result: fc.Arbitrary<BlockingResult> = fc.record({
   containsPart: fc.boolean(),
 });
 
-// Feature: elemental-latency-stack, Property 4: The verdict is exactly the four conditions
-test('Property 4: the verdict is exactly the four conditions', () => {
+test('the verdict is exactly the four conditions', () => {
   fc.assert(
     fc.property(result, (r) => {
       const conditions = [

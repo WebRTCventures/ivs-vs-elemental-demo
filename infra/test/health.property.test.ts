@@ -37,8 +37,7 @@ const session = fc
 const minMinutes = fc.integer({ min: 0, max: 60 });
 
 describe('health properties', () => {
-  // Feature: ivs-latency-stack, Property 1: The verdict is exactly "no disconnect events and long enough"
-  test('Property 1: The verdict is exactly "no disconnect events and long enough"', () => {
+  test('The verdict is exactly "no disconnect events and long enough"', () => {
     fc.assert(
       fc.property(session, minMinutes, ({ session: s, now }, min) => {
         const r = summarizeSession(s, { minMinutes: min, now });
@@ -51,8 +50,7 @@ describe('health properties', () => {
     );
   });
 
-  // Feature: ivs-latency-stack, Property 2: Events are printed oldest first, and none are lost
-  test('Property 2: Events are printed oldest first, and none are lost', () => {
+  test('Events are printed oldest first, and none are lost', () => {
     fc.assert(
       fc.property(fc.array(fc.option(event, { nil: undefined }).map((e) => e ?? { name: 'untimed' }), { maxLength: 30 }), (events) => {
         const sorted = sortEvents(events);
@@ -68,8 +66,7 @@ describe('health properties', () => {
     );
   });
 
-  // Feature: ivs-latency-stack, Property 3: The verdict doesn't depend on event order
-  test("Property 3: The verdict doesn't depend on event order", () => {
+  test("The verdict doesn't depend on event order", () => {
     fc.assert(
       fc.property(
         session.chain(({ session: s, now }) =>

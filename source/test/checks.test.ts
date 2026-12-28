@@ -55,7 +55,7 @@ describe('keyframesOk', () => {
 });
 
 describe('spacingFrom (the 2160p encode skips the first second for the per-step limit)', () => {
-  // The first steps of a real 2160p recording (task 3.3): x264's start-up shows in the clock readings.
+  // The first steps of a real 2160p recording: x264's start-up shows in the clock readings.
   const STARTUP = [72, 36, 10, 33, 16, 33, 34, 32, 34, 33, 33, 34];
   const samples = [...run(0, 1e12, [...STARTUP, ...Array(17).fill(33.33)]), ...run(435, 1e12 + 15e3, Array(29).fill(33.33))];
 

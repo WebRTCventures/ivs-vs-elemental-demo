@@ -21,7 +21,7 @@ export function renditionSwitches(samples: readonly Pick<Sample, 'tCapture' | 'r
 
 /**
  * t_ref - t_capture once per Tick (the rows of a Tick share both): how much later than Date.now()
- * the screenshot caught the page. The latencies don't use it; the Docs quote it as the timing the
+ * the screenshot caught the page. The latencies don't use it; the summary prints it as the timing the
  * reference clock removes.
  */
 export function refOffsets(rows: readonly Pick<Sample, 'runId' | 'tCapture' | 'tRef'>[]): number[] {

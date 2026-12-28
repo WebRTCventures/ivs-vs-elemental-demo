@@ -142,8 +142,9 @@ capability_check() {
 }
 
 # Copy stdin to stdout, replacing each stream key with <redacted>. FFmpeg prints output URLs, keys
-# included, even at -loglevel warning. Keys come from the environment, not argv, so they don't show
-# up in this process's command line. INT/TERM are ignored so the last lines still get flushed.
+# included, even at -loglevel warning. Keys come from the environment, so they aren't in stream.sh's
+# own command line, but FFmpeg's arguments hold them while it runs: other users on this machine can
+# see them with ps. INT/TERM are ignored so the last lines still get flushed.
 redact() {
   (
     trap '' INT TERM

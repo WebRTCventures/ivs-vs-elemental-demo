@@ -9,11 +9,11 @@ const VERSION_KEYS = ['ffmpeg', 'hls.js', 'ivs_player', 'chromium', 'playwright'
 const STAGE_VERSION_KEY = 'ivs_web_broadcast';
 
 /**
- * Arm D's measurement error, from spike 13.4 (task 1.5) on the machine used for the Runs. At about
- * 1 s, these terms matter in a way they don't for A to C.
+ * Arm D's measurement error on the machine used for the Runs; npm run probe prints the paint timing
+ * and display refresh rate it comes from. At about 1 s, these terms matter in a way they don't for A to C.
  */
 export const REALTIME_ERROR_NOTE =
-  'Measurement error for D: up to +33 ms (a source frame stays on screen) and -11 ms (one display refresh at 90 Hz); see ivs-stage.md';
+  'Measurement error for D: up to +33 ms (a source frame stays on screen) and -11 ms (one refresh of the 90 Hz display used for the Runs; npm run probe prints yours)';
 
 const seconds = (ms: number | null) => (ms === null ? 'n/a' : (ms / 1000).toFixed(2));
 

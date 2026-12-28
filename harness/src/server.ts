@@ -1,8 +1,8 @@
 // Serves the harness page on the loopback interface only.
 //   /              index.html
 //   /players.js    dist/players.js (esbuild bundle of src/players.ts)
-//   /players.json  the Players_Config
-// npm run serve  (PORT, default 8090). The Measure_Script and the Probe call startServer(0) instead.
+//   /players.json  the player configuration (npm run config writes it)
+// npm run serve  (PORT, default 8090). The measure script and the probe call startServer(0) instead.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';

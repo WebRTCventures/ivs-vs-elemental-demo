@@ -4,8 +4,7 @@ import { nextTick } from '../src/schedule.js';
 import { RUNS } from './generators.js';
 
 describe('tick schedule', () => {
-  // Feature: latency-harness, Property 6: The tick schedule never drifts
-  it('Property 6: the tick schedule never drifts', () => {
+  it('the tick schedule never drifts', () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 1e9 }),

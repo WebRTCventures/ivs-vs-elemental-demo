@@ -1,4 +1,4 @@
-// Properties 1 to 5 of the format-ceiling check (path E): the pure parts of src/ceiling.ts.
+// Properties of the format-ceiling check (path E): the pure parts of src/ceiling.ts.
 import fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import {
@@ -89,8 +89,7 @@ function shuffle<T>(xs: readonly T[], seed: number): T[] {
 // --- Properties ----------------------------------------------------------------------------------
 
 describe('format-ceiling-check properties', () => {
-  // Feature: format-ceiling-check, Property 1: Master playlist round trip
-  test('Property 1: master playlist round trip', () => {
+  test('master playlist round trip', () => {
     fc.assert(
       fc.property(fc.array(variant, { maxLength: 8 }), fc.array(otherTag, { maxLength: 8 }), (vs, extra) => {
         expect(parseMasterPlaylist(renderMasterPlaylist(vs))).toEqual(vs);
@@ -105,8 +104,7 @@ describe('format-ceiling-check properties', () => {
     );
   });
 
-  // Feature: format-ceiling-check, Property 2: The UHD rendition is found exactly when it is there once
-  test('Property 2: the UHD rendition is found exactly when it is there once', () => {
+  test('the UHD rendition is found exactly when it is there once', () => {
     fc.assert(
       fc.property(fc.array(ladderVariant, { maxLength: 8 }), (vs) => {
         const uhd = vs.filter((v) => v.width === 3840 && v.height === 2160 && /^(hvc1|hev1)\./.test(v.codecs[1]));
@@ -124,8 +122,7 @@ describe('format-ceiling-check properties', () => {
     ])).toEqual({ kind: 'none' });
   });
 
-  // Feature: format-ceiling-check, Property 3: The IVS classification is total, single-valued and order-free
-  test('Property 3: the IVS classification is total, single-valued and order-free', () => {
+  test('the IVS classification is total, single-valued and order-free', () => {
     const CLASSES: IvsClass[] = ['rejected-limit-breach', 'accepted', 'disconnected', 'rejected-at-connect', 'no-evidence'];
     const input = windowArb.chain((w) =>
       fc.record({ w: fc.constant(w), sessions: fc.array(sessionArb(w), { maxLength: 4 }), tee: teeArb(w), seed: fc.integer() }),
@@ -155,8 +152,7 @@ describe('format-ceiling-check properties', () => {
     );
   });
 
-  // Feature: format-ceiling-check, Property 4: Exit code matches the two outcomes
-  test('Property 4: exit code matches the two outcomes', () => {
+  test('exit code matches the two outcomes', () => {
     const cls = fc.constantFrom<IvsClass>('rejected-limit-breach', 'accepted', 'disconnected', 'rejected-at-connect', 'no-evidence');
     fc.assert(
       fc.property(cls, fc.boolean(), (c, playable) => {
@@ -171,8 +167,7 @@ describe('format-ceiling-check properties', () => {
     expect([...IVS_PASSES].sort()).toEqual(['disconnected', 'rejected-at-connect', 'rejected-limit-breach']);
   });
 
-  // Feature: format-ceiling-check, Property 5: No secret reaches the report
-  test('Property 5: no secret reaches the report', () => {
+  test('no secret reaches the report', () => {
     const PLACEHOLDERS = '<redacted> <account> <distribution>.cloudfront.net';
     const secret = token(`${ALNUM}_-`, 8, 64).filter((s) => !PLACEHOLDERS.includes(s));
     const account = token('0123456789', 12, 12);

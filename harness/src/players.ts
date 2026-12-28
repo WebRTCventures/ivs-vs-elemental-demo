@@ -1,5 +1,5 @@
 // Browser side of the harness: one player per arm from /players.json, and window.harness for the
-// Measure_Script. It never measures latency; that happens from screenshots in measure.ts.
+// measure script. It never measures latency; that happens from screenshots in measure.ts.
 import type HlsType from 'hls.js';
 import type { Player, PlayerError, PlayerEventType } from 'amazon-ivs-player';
 import type IVSBroadcastClientType from 'amazon-ivs-web-broadcast';
@@ -56,7 +56,7 @@ const tiles: Tile[] = [];
 const harness: HarnessApi = { ready: false, error: null, arms: [], state };
 window.harness = harness;
 
-/** Errors go below the grid and to the Measure_Script, never over a video. */
+/** Errors go below the grid and to the measure script, never over a video. */
 function report(message: string) {
   harness.error = harness.error ? `${harness.error}; ${message}` : message;
   statusEl.textContent = harness.error;

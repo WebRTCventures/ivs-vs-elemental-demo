@@ -1,7 +1,7 @@
 // Crop and decode each tile of two fixture screenshots, exactly as a Tick does.
 //   synthetic-grid.png     made by make-synthetic.ts: full resolution, a 480p downscale, no QR code, a 720p downscale
 //   synthetic-invalid.png  made by make-synthetic.ts: one tile with a QR code reading "hello"
-//   live-grid.png          a real Probe screenshot from spec 4's spike 1.4 (A 1080p, B 1080p, C 720p), status line cropped
+//   live-grid.png          a real npm run probe screenshot from a live run (A 1080p, B 1080p, C 720p), status line cropped
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { describe, expect, test } from 'vitest';
@@ -21,7 +21,7 @@ const sample = (qrText: string | null, tRef: number | null) =>
 describe('synthetic grid', () => {
   const png = fixture('synthetic-grid.png');
 
-  test('the fixture has the Measure_Script viewport size', () => {
+  test('the fixture has the measure script viewport size', () => {
     expect([png.width, png.height]).toEqual([1428, 820]);
   });
 
@@ -42,7 +42,7 @@ describe('synthetic grid', () => {
     expect(sample(text, null)).toMatchObject({ decodeOk: false, latencyMs: null }); // no reference clock
   });
 
-  test('tile C has no QR code: a Failed_Sample, kept', () => {
+  test('tile C has no QR code: a failed sample, kept', () => {
     const text = decodeTile(png, tile('C'));
     expect(text).toBeNull();
     expect(sample(text, 1797600660100)).toMatchObject({ decodeOk: false, tFrame: null, latencyMs: null });
@@ -70,9 +70,9 @@ describe('synthetic invalid', () => {
   });
 });
 
-describe('live grid (spike 1.4, before the reference clock existed)', () => {
+describe('live grid (captured before the reference clock existed)', () => {
   const png = fixture('live-grid.png');
-  // The payloads recorded in latency-harness/tasks.md, task 1.4. Their clocks read 18:22:15.640,
+  // The payloads read from the tiles when the screenshot was taken. Their clocks read 18:22:15.640,
   // 18:22:11.873 and 18:21:52.640 UTC.
   const expected = { A: '1797531735640', B: '1797531731874', C: '1797531712640' } as const;
 

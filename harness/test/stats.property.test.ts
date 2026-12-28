@@ -5,8 +5,7 @@ import type { Sample } from '../src/sample.js';
 import { RUNS, height, latencies } from './generators.js';
 
 describe('statistics', () => {
-  // Feature: latency-harness, Property 3: Percentiles are ordered members of the set and ignore order
-  it('Property 3: percentiles are ordered members of the set and ignore order', () => {
+  it('percentiles are ordered members of the set and ignore order', () => {
     fc.assert(
       fc.property(
         latencies.chain((l) => fc.tuple(fc.constant(l), fc.shuffledSubarray(l, { minLength: l.length, maxLength: l.length }))),
@@ -43,8 +42,7 @@ describe('statistics', () => {
       ),
     );
 
-  // Feature: latency-harness, Property 5: Rendition switches are the adjacent height changes
-  it('Property 5: rendition switches are the adjacent height changes, per run', () => {
+  it('rendition switches are the adjacent height changes, per run', () => {
     fc.assert(
       fc.property(heights, fc.nat(), (samples, cut) => {
         const known = [...samples].sort((a, b) => a.tCapture - b.tCapture).flatMap((s) => (s.renditionHeight === null ? [] : [s.renditionHeight]));

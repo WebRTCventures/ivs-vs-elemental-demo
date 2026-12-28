@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
+import { CHANNEL_WITH_RUNG_PER_HOUR, UHD_EXTRA_PER_HOUR } from '../lib/uhd-rung.js';
 
 const INFRA = join(import.meta.dirname, '..');
 const STUB_DIR = join(INFRA, 'test', 'stub');
@@ -69,7 +70,10 @@ describe('channel scripts', () => {
   test('start with the 2160p rung: the cost warning on stderr', () => {
     const r = run('start-channel.sh', [], { STUB_STATE: 'IDLE', STUB_UHD: '1' });
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stderr).toContain('Warning: the channel has the 2160p HEVC rung (uhdRung=true): about $8.64/h while it runs.');
+    expect(r.stderr).toContain(
+      'Warning: the channel has the 2160p HEVC rung (uhdRung=true): ' +
+        `about $${CHANNEL_WITH_RUNG_PER_HOUR.toFixed(2)}/h for the whole channel while it runs, $${UHD_EXTRA_PER_HOUR.toFixed(2)}/h of it for the rung.`,
+    );
     expect(r.stderr).toContain('Redeploy without -c uhdRung=true');
     expect(r.stdout).not.toContain('2160p');
   });

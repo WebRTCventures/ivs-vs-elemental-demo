@@ -1,4 +1,4 @@
-// The Measure_Script's options. Pure, so the tests can check them without a browser.
+// The measure script's options. Pure, so the tests can check them without a browser.
 import { parseArgs } from 'node:util';
 
 export const USAGE = `usage: npm run measure -- [--duration 600] [--settle 60] [--start-timeout 120] [--note "<text>"]
@@ -7,7 +7,7 @@ export const USAGE = `usage: npm run measure -- [--duration 600] [--settle 60] [
   --settle          seconds to wait after every arm plays, before the first Tick (default 60; 0 allowed)
   --start-timeout   seconds to wait for every arm to play (default 120)
   --note            free text for the CSV, for example the viewer's location and network
-  --config          the Players_Config (default players.json)
+  --config          the player configuration written by npm run config (default players.json)
   --out             directory for <run_id>.csv (default results)`;
 
 export interface MeasureOptions {

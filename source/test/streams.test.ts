@@ -1,5 +1,5 @@
 // The verifier's stream check (streamFailures) on ffprobe answers, without FFmpeg. The values are what
-// ffprobe reported for real stream.sh recordings: 1080p (spec 1) and 2160p (spec 6, spike 1.2).
+// ffprobe reported for real stream.sh recordings at 1080p and 2160p.
 import { describe, expect, it } from 'vitest';
 import type { StreamInfo } from '../src/media.js';
 import { streamFailures } from '../src/verify.js';

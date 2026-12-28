@@ -1,5 +1,5 @@
-// A frozen copy of spec 4's src/table.ts (git show main:harness/src/table.ts, before arm D), for
-// Property 9: a Run without arm D must summarize exactly as it did then. Don't edit.
+// A frozen copy of src/table.ts from before arm D (git show da86ec4:harness/src/table.ts), for
+// table.property.test.ts: a Run without arm D must summarize exactly as it did then. Don't edit.
 import type { Meta } from '../src/csv.js';
 import { percentile, type ArmSummary } from '../src/stats.js';
 

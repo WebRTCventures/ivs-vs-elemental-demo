@@ -41,7 +41,9 @@ fi
 uhd=$(aws_ medialive describe-channel --channel-id "$id" \
   --query "length(EncoderSettings.VideoDescriptions[?Name=='2160p'])" --output text 2>/dev/null) || uhd=0
 if [[ $uhd == 1 && $1 == start ]]; then
-  echo "Warning: the channel has the 2160p HEVC rung (uhdRung=true): about \$8.64/h while it runs." >&2
+  # The figures are CHANNEL_WITH_RUNG_PER_HOUR and UHD_EXTRA_PER_HOUR in lib/uhd-rung.ts (a test checks them).
+  echo "Warning: the channel has the 2160p HEVC rung (uhdRung=true): about \$8.64/h for the whole channel" \
+    "while it runs, \$7.44/h of it for the rung." >&2
   echo "Redeploy without -c uhdRung=true when the format-ceiling check is done." >&2
 fi
 

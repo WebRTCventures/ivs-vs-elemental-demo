@@ -40,7 +40,7 @@ __latency_demo_stage_env() {
   url=$(AWS_PAGER= aws ivs-realtime get-stage --region "$region" --arn "$stage" \
     --query stage.endpoints.rtmps --output text 2>&1) ||
     { echo "stage-env.sh: ivs:GetStage failed for $stage (check IAM permissions): $url" >&2; return 1; }
-  # GetStage returns rtmps://<host>:443/app/ (spike 13.1); the trailing slash goes, as in stream.sh.
+  # GetStage returns rtmps://<host>:443/app/; the trailing slash goes, as in stream.sh.
   case $url in
     rtmps://*) ;;
     *) echo "stage-env.sh: unexpected rtmps endpoint from GetStage for $stage: $url" >&2; return 1 ;;
